@@ -5,6 +5,7 @@
 
 constexpr float PI = 3.14159265358979f;
 constexpr float PI_2 = 1.57079632679f;
+constexpr float TAU = 6.28318530718f;
 
 // Display content / effect names
 inline constexpr std::string_view EFFECT_RANDOM = "random";

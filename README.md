@@ -93,7 +93,10 @@ input goes through the password/lock flow on every display.
   thought bubbles. A tool dock appears while the tank is awake: context (pie
   menu), pet, move, and feed; right-click always drops food. Keys `1`-`4`
   switch tools, `Tab` cycles selection, and arrow keys or WASD swim the
-  selected fish.
+  selected fish. With the feed tool active, a treat strip offers growth
+  pellets, loveberries (bonded adults breed and hatch a baby), and evo snacks
+  (fully grown fish gain a visible mutation). Fish build bonds by swimming
+  together.
 - **flower**: left-click cuts down a flower (or prunes a vine strand, which
   then regrows), bursting petals/leaves and letting fresh shoots surge up in
   its place; arrow keys or WASD wake a little bug and hop it from bloom to

@@ -1,8 +1,8 @@
-#include "effects/fish/util.hpp"
+#include "util/rng.hpp"
 
 #include <random>
 
-namespace fish {
+namespace util {
 
 namespace {
 std::mt19937 rng{std::random_device{}()};
@@ -16,4 +16,4 @@ float rand_float(float lo, float hi) {
     return std::uniform_real_distribution<float>(lo, hi)(rng);
 }
 
-} // namespace fish
+} // namespace util

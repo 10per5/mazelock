@@ -1,5 +1,7 @@
 #include "effects/fish/aquarium.hpp"
 #include "effects/fish/util.hpp"
+#include "util/rng.hpp"
+#include "cfg/constants.hpp"
 #include "effects/pixel_art.hpp"
 
 #include <algorithm>
@@ -28,6 +30,19 @@ bool AquariumEffect::handle_click_ui(float cx, float cy) {
             }
             radial_open_ = false;
             return true;
+        }
+    }
+
+    if (tool_ == Tool::Feed) {
+        int ty0 = TREAT_Y + DOCK_PAD;
+        if (cy >= ty0 && cy <= ty0 + DOCK_CELL) {
+            for (int i = 0; i < 4; ++i) {
+                int x0 = DOCK_X + DOCK_PAD + i * (DOCK_CELL + DOCK_GAP);
+                if (cx < x0 || cx > x0 + DOCK_CELL) continue;
+                if (i == TREAT_FLAKE || coins_collected_ >= treat_cost(i))
+                    selected_treat_ = i;
+                return true;
+            }
         }
     }
 
@@ -203,6 +218,37 @@ void AquariumEffect::draw_icon(uint32_t* buf, float cx, float cy,
                          cy + r * 0.5f, c, a);
             break;
         }
+        case Icon::Pellet: {
+            uint32_t c = px::rgb(132, 200, 88);
+            px::circle(buf, RENDER_W, RENDER_H, cx, cy, r * 0.82f,
+                       px::rgb(48, 78, 32), a * 0.85f);
+            px::circle(buf, RENDER_W, RENDER_H, cx, cy, r * 0.62f, c, a);
+            px::circle(buf, RENDER_W, RENDER_H, cx - r * 0.22f,
+                       cy - r * 0.22f, r * 0.2f, px::rgb(224, 250, 190), a);
+            break;
+        }
+        case Icon::Berry: {
+            uint32_t c = px::rgb(236, 82, 112);
+            px::circle(buf, RENDER_W, RENDER_H, cx, cy + r * 0.12f, r * 0.72f, c,
+                       a);
+            px::triangle(buf, RENDER_W, RENDER_H, cx, cy - r * 0.55f,
+                         cx - r * 0.55f, cy - r * 0.95f, cx + r * 0.35f,
+                         cy - r * 0.8f, px::rgb(104, 184, 92), a);
+            px::circle(buf, RENDER_W, RENDER_H, cx - r * 0.25f,
+                       cy - r * 0.1f, r * 0.18f, px::rgb(255, 206, 220), a);
+            break;
+        }
+        case Icon::Evo: {
+            px::circle(buf, RENDER_W, RENDER_H, cx, cy, r * 1.05f,
+                       px::rgb(150, 110, 240), a * 0.25f);
+            px::circle(buf, RENDER_W, RENDER_H, cx, cy, r * 0.72f,
+                       px::rgb(178, 124, 246), a);
+            px::line(buf, RENDER_W, RENDER_H, cx - r * 0.55f, cy,
+                     cx + r * 0.55f, cy, px::rgb(250, 240, 255), a);
+            px::line(buf, RENDER_W, RENDER_H, cx, cy - r * 0.55f, cx,
+                     cy + r * 0.55f, px::rgb(250, 240, 255), a);
+            break;
+        }
     }
 }
 
@@ -272,6 +318,49 @@ void AquariumEffect::draw_dock() {
             default: icon = Icon::Flake; break;
         }
         draw_icon(buf, cx, cy, 4.4f, icon, a * (active ? 1.0f : 0.72f));
+    }
+}
+
+void AquariumEffect::draw_treat_strip() {
+    if (tool_ != Tool::Feed) return;
+    uint32_t* buf = cache_.data();
+    float a = ui_alpha();
+    if (a <= 0.0f) return;
+    px::fill_rect(buf, RENDER_W, RENDER_H, DOCK_X, TREAT_Y, DOCK_X + DOCK_W - 1,
+                  TREAT_Y + DOCK_H - 1, px::rgb(8, 26, 40), 0.62f * a);
+    px::fill_rect(buf, RENDER_W, RENDER_H, DOCK_X, TREAT_Y,
+                  DOCK_X + DOCK_W - 1, TREAT_Y, px::rgb(130, 170, 190),
+                  0.55f * a);
+    for (int i = 0; i < 4; ++i) {
+        int x0 = DOCK_X + DOCK_PAD + i * (DOCK_CELL + DOCK_GAP);
+        int y0 = TREAT_Y + DOCK_PAD;
+        bool active = (selected_treat_ == i);
+        int cost = treat_cost(i);
+        bool affordable = (cost == 0 || coins_collected_ >= cost);
+        if (active) {
+            px::fill_rect(buf, RENDER_W, RENDER_H, x0, y0, x0 + DOCK_CELL - 1,
+                          y0 + DOCK_CELL - 1, px::rgb(120, 190, 210),
+                          0.38f * a);
+            px::fill_rect(buf, RENDER_W, RENDER_H, x0, y0, x0 + DOCK_CELL - 1,
+                          y0, px::rgb(255, 242, 160), 0.85f * a);
+        }
+        float cx = static_cast<float>(x0) + DOCK_CELL * 0.5f;
+        float cy = static_cast<float>(y0) + DOCK_CELL * 0.5f - 1.2f;
+        Icon icon = Icon::Flake;
+        switch (i) {
+            case TREAT_GROWTH: icon = Icon::Pellet; break;
+            case TREAT_LOVE: icon = Icon::Berry; break;
+            case TREAT_EVO: icon = Icon::Evo; break;
+            default: icon = Icon::Flake; break;
+        }
+        float ia = a * (affordable ? (active ? 1.0f : 0.78f) : 0.35f);
+        draw_icon(buf, cx, cy, 4.2f, icon, ia);
+        for (int p = 0; p < cost; ++p) {
+            px::circle(buf, RENDER_W, RENDER_H,
+                       static_cast<float>(x0 + 3 + p * 3),
+                       static_cast<float>(y0 + DOCK_CELL - 2), 0.9f,
+                       px::rgb(246, 204, 78), ia);
+        }
     }
 }
 

@@ -23,8 +23,24 @@ enum class Icon : uint8_t {
     Zzz,
     Alert,
     Context,
-    Move
+    Move,
+    Pellet,
+    Berry,
+    Evo
 };
+enum class FoodKind : uint8_t { Flake, GrowthPellet, Loveberry, EvoSnack };
+enum class Mutation : uint8_t {
+    None = 0,
+    Size = 1,
+    Swift = 2,
+    Glow = 4,
+    Fins = 8
+};
+
+inline constexpr uint8_t MUT_SIZE = 1;
+inline constexpr uint8_t MUT_SWIFT = 2;
+inline constexpr uint8_t MUT_GLOW = 4;
+inline constexpr uint8_t MUT_FINS = 8;
 
 struct Fish {
     float x = 0.0f;
@@ -59,6 +75,9 @@ struct Fish {
     bool has_target = false;
     BubbleKind bubble = BubbleKind::None;
     float bubble_timer = 0.0f;
+
+    uint8_t mutations = 0;
+    float breed_cooldown = 0.0f;
 };
 
 struct Food {
@@ -70,6 +89,7 @@ struct Food {
     float size = 1.2f;
     uint32_t color = 0;
     bool eaten = false;
+    FoodKind kind = FoodKind::Flake;
 };
 
 struct Coin {
@@ -89,6 +109,16 @@ struct Emote {
     float life = 1.0f;
     float max_life = 1.0f;
     Icon icon = Icon::Heart;
+};
+
+struct Egg {
+    float x = 0.0f;
+    float y = 0.0f;
+    float vy = 0.0f;
+    float phase = 0.0f;
+    float hatch_timer = 18.0f;
+    int parent_a = -1;
+    int parent_b = -1;
 };
 
 } // namespace fish

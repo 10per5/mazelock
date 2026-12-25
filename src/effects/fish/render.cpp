@@ -1,5 +1,7 @@
 #include "effects/fish/aquarium.hpp"
 #include "effects/fish/util.hpp"
+#include "util/rng.hpp"
+#include "cfg/constants.hpp"
 #include "effects/pixel_art.hpp"
 
 #include <algorithm>
@@ -12,13 +14,77 @@ void AquariumEffect::draw_food() {
     for (const auto& fd : food_) {
         float a = (fd.life < 2.0f) ? fd.life / 2.0f : 1.0f;
         float bob = std::sin(time_ * 1.8f + fd.phase) * 0.35f;
-        px::circle(buf, RENDER_W, RENDER_H, fd.x, fd.y + bob, fd.size + 0.45f,
-                   px::shade(fd.color, 0.5f), a * 0.75f);
-        px::circle(buf, RENDER_W, RENDER_H, fd.x, fd.y + bob, fd.size, fd.color,
-                   a);
-        px::circle(buf, RENDER_W, RENDER_H, fd.x - fd.size * 0.3f,
-                   fd.y + bob - fd.size * 0.3f, fd.size * 0.42f,
-                   px::rgb(255, 242, 208), a * 0.8f);
+        float x = fd.x;
+        float y = fd.y + bob;
+        if (fd.kind == FoodKind::Flake) {
+            px::circle(buf, RENDER_W, RENDER_H, x, y, fd.size + 0.45f,
+                       px::shade(fd.color, 0.5f), a * 0.75f);
+            px::circle(buf, RENDER_W, RENDER_H, x, y, fd.size, fd.color, a);
+            px::circle(buf, RENDER_W, RENDER_H, x - fd.size * 0.3f,
+                       y - fd.size * 0.3f, fd.size * 0.42f,
+                       px::rgb(255, 242, 208), a * 0.8f);
+            continue;
+        }
+        if (fd.kind == FoodKind::GrowthPellet) {
+            px::circle(buf, RENDER_W, RENDER_H, x, y, fd.size + 0.5f,
+                       px::rgb(44, 74, 28), a * 0.8f);
+            px::circle(buf, RENDER_W, RENDER_H, x, y, fd.size, fd.color, a);
+            px::circle(buf, RENDER_W, RENDER_H, x - fd.size * 0.35f,
+                       y - fd.size * 0.35f, fd.size * 0.35f,
+                       px::rgb(220, 248, 180), a * 0.85f);
+            continue;
+        }
+        if (fd.kind == FoodKind::Loveberry) {
+            px::circle(buf, RENDER_W, RENDER_H, x, y, fd.size + 0.4f,
+                       px::rgb(96, 22, 40), a * 0.85f);
+            px::circle(buf, RENDER_W, RENDER_H, x, y, fd.size, fd.color, a);
+            px::circle(buf, RENDER_W, RENDER_H, x - fd.size * 0.3f,
+                       y - fd.size * 0.3f, fd.size * 0.32f,
+                       px::rgb(255, 196, 210), a * 0.85f);
+            px::triangle(buf, RENDER_W, RENDER_H, x, y - fd.size - 0.2f,
+                         x - fd.size * 0.55f, y - fd.size - 1.5f,
+                         x + fd.size * 0.55f, y - fd.size - 1.3f,
+                         px::rgb(96, 176, 84), a);
+            continue;
+        }
+        // EvoSnack: softly glowing orb.
+        float pulse = 0.75f + 0.25f * std::sin(time_ * 4.0f + fd.phase);
+        px::circle(buf, RENDER_W, RENDER_H, x, y, fd.size + 2.4f,
+                   px::rgb(150, 110, 240), a * 0.18f * pulse);
+        px::circle(buf, RENDER_W, RENDER_H, x, y, fd.size + 0.4f,
+                   px::rgb(48, 30, 92), a * 0.85f);
+        px::circle(buf, RENDER_W, RENDER_H, x, y, fd.size, fd.color, a);
+        px::line(buf, RENDER_W, RENDER_H, x - fd.size * 1.2f, y,
+                 x + fd.size * 1.2f, y, px::rgb(246, 236, 255), a * 0.8f);
+        px::line(buf, RENDER_W, RENDER_H, x, y - fd.size * 1.2f, x,
+                 y + fd.size * 1.2f, px::rgb(246, 236, 255), a * 0.8f);
+    }
+}
+
+void AquariumEffect::draw_eggs() {
+    uint32_t* buf = cache_.data();
+    for (const auto& e : eggs_) {
+        float wobble = std::sin(time_ * 5.0f + e.phase) * 1.1f;
+        float x = e.x + wobble;
+        float y = e.y;
+        float rx = 4.2f;
+        float ry = 5.6f;
+        px::ellipse(buf, RENDER_W, RENDER_H, x, y, rx + 0.6f, ry + 0.6f,
+                    px::rgb(70, 58, 48), 0.75f);
+        px::ellipse(buf, RENDER_W, RENDER_H, x, y, rx, ry,
+                    px::rgb(242, 236, 214));
+        px::ellipse(buf, RENDER_W, RENDER_H, x - 1.2f, y - 1.8f, 1.4f, 1.8f,
+                    px::rgb(255, 253, 240), 0.8f);
+        px::circle(buf, RENDER_W, RENDER_H, x + 1.5f, y + 0.6f, 0.9f,
+                   px::rgb(214, 196, 160), 0.8f);
+        px::circle(buf, RENDER_W, RENDER_H, x - 1.4f, y + 2.2f, 0.7f,
+                   px::rgb(214, 196, 160), 0.75f);
+        if (e.hatch_timer < 5.0f) {
+            px::line(buf, RENDER_W, RENDER_H, x - 2.2f, y - 1.0f, x - 0.2f,
+                     y + 0.4f, px::rgb(120, 100, 78), 0.8f);
+            px::line(buf, RENDER_W, RENDER_H, x - 0.2f, y + 0.4f, x + 1.6f,
+                     y - 0.8f, px::rgb(120, 100, 78), 0.8f);
+        }
     }
 }
 
@@ -39,13 +105,27 @@ void AquariumEffect::draw_fish(const Fish& f) {
     uint32_t belly = px::mix(f.belly, mute, desat);
     uint32_t accent = px::mix(f.accent, mute, desat);
     uint32_t fin = px::mix(f.fin, mute, desat);
+    bool glow = has_mutation(f, MUT_GLOW);
+    bool fancy_fins = has_mutation(f, MUT_FINS);
+    if (glow) {
+        uint32_t light = px::rgb(255, 248, 208);
+        body = px::mix(body, light, 0.2f);
+        belly = px::mix(belly, light, 0.24f);
+        accent = px::mix(accent, light, 0.22f);
+        fin = px::mix(fin, light, 0.22f);
+        float pulse = 0.75f + 0.25f * std::sin(time_ * 3.0f + f.bob_phase);
+        px::ellipse(buf, RENDER_W, RENDER_H, cx, cy, len * 1.55f, h * 1.75f,
+                    px::rgb(255, 240, 170), 0.13f * pulse);
+    }
     float wag_speed = (f.play_timer > 0.0f) ? 14.0f : 7.0f;
     float wag = std::sin(time_ * wag_speed + f.tail_phase) * 0.35f;
 
     // Tail fin.
     float tail_base_x = cx - dir * len * 0.82f;
-    float tail_tip_x = cx - dir * len * 1.55f;
+    float tail_reach = fancy_fins ? 1.95f : 1.55f;
+    float tail_tip_x = cx - dir * len * tail_reach;
     float spread = h * (f.kind == FishKind::Guppy ? 1.45f : 0.95f);
+    if (fancy_fins) spread *= 1.22f;
     float tail_tip_y = cy + wag * h * 0.5f;
     px::triangle(buf, RENDER_W, RENDER_H, tail_base_x, cy, tail_tip_x,
                  tail_tip_y - spread, tail_tip_x, tail_tip_y + spread, fin,
@@ -59,9 +139,16 @@ void AquariumEffect::draw_fish(const Fish& f) {
 
     // Dorsal fin (and ventral fin for the tall angelfish).
     float dorsal_h = (f.kind == FishKind::Angelfish) ? 1.9f : 1.35f;
+    if (fancy_fins) dorsal_h *= 1.3f;
     px::triangle(buf, RENDER_W, RENDER_H, cx - dir * len * 0.15f,
                  cy - h * 0.75f, cx - dir * len * 0.45f, cy - h * dorsal_h,
                  cx + dir * len * 0.25f, cy - h * 0.75f, fin, 0.9f);
+    if (fancy_fins) {
+        px::triangle(buf, RENDER_W, RENDER_H, cx + dir * len * 0.05f,
+                     cy - h * 0.7f, cx + dir * len * 0.25f,
+                     cy - h * (dorsal_h + 0.35f), cx + dir * len * 0.45f,
+                     cy - h * 0.7f, fin, 0.85f);
+    }
     if (f.kind == FishKind::Angelfish) {
         px::triangle(buf, RENDER_W, RENDER_H, cx - dir * len * 0.15f,
                      cy + h * 0.75f, cx - dir * len * 0.45f, cy + h * 1.7f,

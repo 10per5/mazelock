@@ -1,5 +1,7 @@
 #include "effects/fish/aquarium.hpp"
 #include "effects/fish/util.hpp"
+#include "util/rng.hpp"
+#include "cfg/constants.hpp"
 #include "effects/pixel_art.hpp"
 
 #include <algorithm>
@@ -157,6 +159,13 @@ void AquariumEffect::init_scene() {
     cache_.assign(static_cast<size_t>(RENDER_W) * RENDER_H, 0xFF04223A);
     build_background();
 
+    bonds_ = {};
+    eggs_.clear();
+    emotes_.clear();
+    coins_.clear();
+    selected_treat_ = TREAT_FLAKE;
+    tool_ = Tool::Context;
+
     fish_.resize(8);
     for (auto& f : fish_)
         respawn_fish(f, /*at_edge=*/false);
@@ -164,9 +173,9 @@ void AquariumEffect::init_scene() {
     shrimp_.clear();
     for (int i = 0; i < 3; ++i) {
         Shrimp s;
-        s.x = rand_float(20.0f, RENDER_W - 20.0f);
-        s.speed = rand_float(5.0f, 12.0f) * (rand_int(0, 1) ? 1.0f : -1.0f);
-        s.phase = rand_float(0.0f, TAU);
+        s.x = util::rand_float(20.0f, RENDER_W - 20.0f);
+        s.speed = util::rand_float(5.0f, 12.0f) * (util::rand_int(0, 1) ? 1.0f : -1.0f);
+        s.phase = util::rand_float(0.0f, TAU);
         s.color = (i == 0) ? px::rgb(245, 135, 120)
                            : (i == 1 ? px::rgb(255, 170, 110)
                                      : px::rgb(235, 105, 145));
@@ -174,41 +183,41 @@ void AquariumEffect::init_scene() {
     }
 
     octopus_.clear();
-    octopus_.push_back({205.0f, 168.0f, rand_float(0.0f, TAU), 5.0f,
+    octopus_.push_back({205.0f, 168.0f, util::rand_float(0.0f, TAU), 5.0f,
                         px::rgb(180, 82, 165)});
 
     jellyfish_.clear();
     for (int i = 0; i < 2; ++i) {
         Jellyfish j;
-        j.x = rand_float(40.0f, RENDER_W - 40.0f);
-        j.base_y = rand_float(40.0f, 150.0f);
-        j.phase = rand_float(0.0f, TAU);
-        j.speed = rand_float(4.0f, 8.0f);
-        j.drift = rand_float(0.5f, 1.1f);
+        j.x = util::rand_float(40.0f, RENDER_W - 40.0f);
+        j.base_y = util::rand_float(40.0f, 150.0f);
+        j.phase = util::rand_float(0.0f, TAU);
+        j.speed = util::rand_float(4.0f, 8.0f);
+        j.drift = util::rand_float(0.5f, 1.1f);
         j.color = (i == 0) ? px::rgb(235, 150, 220) : px::rgb(140, 200, 245);
         jellyfish_.push_back(j);
     }
 
     crabs_.clear();
-    crabs_.push_back({110.0f, 0.0f, 9.0f, rand_float(0.0f, TAU),
+    crabs_.push_back({110.0f, 0.0f, 9.0f, util::rand_float(0.0f, TAU),
                       px::rgb(235, 92, 62)});
 
     seahorses_.clear();
-    seahorses_.push_back({300.0f, 140.0f, rand_float(0.0f, TAU),
+    seahorses_.push_back({300.0f, 140.0f, util::rand_float(0.0f, TAU),
                           px::rgb(245, 185, 70)});
 
     kelp_.clear();
-    kelp_.push_back({24, 82, rand_float(0.0f, TAU), rand_float(0.6f, 1.0f), 0,
+    kelp_.push_back({24, 82, util::rand_float(0.0f, TAU), util::rand_float(0.6f, 1.0f), 0,
                      px::rgb(64, 128, 62)});
-    kelp_.push_back({88, 34, rand_float(0.0f, TAU), rand_float(0.7f, 1.1f), 1,
+    kelp_.push_back({88, 34, util::rand_float(0.0f, TAU), util::rand_float(0.7f, 1.1f), 1,
                      px::rgb(160, 62, 92)});
-    kelp_.push_back({148, 66, rand_float(0.0f, TAU), rand_float(0.6f, 1.0f), 0,
+    kelp_.push_back({148, 66, util::rand_float(0.0f, TAU), util::rand_float(0.6f, 1.0f), 0,
                      px::rgb(74, 140, 68)});
-    kelp_.push_back({238, 38, rand_float(0.0f, TAU), rand_float(0.7f, 1.1f), 1,
+    kelp_.push_back({238, 38, util::rand_float(0.0f, TAU), util::rand_float(0.7f, 1.1f), 1,
                      px::rgb(175, 72, 105)});
-    kelp_.push_back({352, 88, rand_float(0.0f, TAU), rand_float(0.6f, 1.0f), 0,
+    kelp_.push_back({352, 88, util::rand_float(0.0f, TAU), util::rand_float(0.6f, 1.0f), 0,
                      px::rgb(60, 122, 60)});
-    kelp_.push_back({372, 30, rand_float(0.0f, TAU), rand_float(0.7f, 1.1f), 1,
+    kelp_.push_back({372, 30, util::rand_float(0.0f, TAU), util::rand_float(0.7f, 1.1f), 1,
                      px::rgb(150, 58, 88)});
 
     seagrass_.clear();
@@ -216,18 +225,18 @@ void AquariumEffect::init_scene() {
     for (int gx : grass_x) {
         SeaGrass g;
         g.base_x = gx;
-        g.height = rand_int(14, 30);
-        g.phase = rand_float(0.0f, TAU);
-        g.blades = rand_int(4, 7);
-        g.color = (rand_int(0, 1) == 0) ? px::rgb(62, 150, 72)
+        g.height = util::rand_int(14, 30);
+        g.phase = util::rand_float(0.0f, TAU);
+        g.blades = util::rand_int(4, 7);
+        g.color = (util::rand_int(0, 1) == 0) ? px::rgb(62, 150, 72)
                                         : px::rgb(80, 168, 84);
         seagrass_.push_back(g);
     }
 
     anemones_.clear();
-    anemones_.push_back({142, floor_y_at(142) - 2, rand_float(0.0f, TAU), 12,
+    anemones_.push_back({142, floor_y_at(142) - 2, util::rand_float(0.0f, TAU), 12,
                          px::rgb(225, 110, 160), px::rgb(255, 190, 220)});
-    anemones_.push_back({256, floor_y_at(256) - 2, rand_float(0.0f, TAU), 12,
+    anemones_.push_back({256, floor_y_at(256) - 2, util::rand_float(0.0f, TAU), 12,
                          px::rgb(120, 190, 150), px::rgb(210, 245, 190)});
 
     bubbles_.resize(14);
@@ -311,10 +320,10 @@ void AquariumEffect::build_background() {
 
     // Pebbles.
     for (int i = 0; i < 34; ++i) {
-        int x = rand_int(4, RENDER_W - 4);
-        int y = floor_y_at(x) + rand_int(2, 20);
-        int r = rand_int(1, 3);
-        int shade = rand_int(90, 150);
+        int x = util::rand_int(4, RENDER_W - 4);
+        int y = floor_y_at(x) + util::rand_int(2, 20);
+        int r = util::rand_int(1, 3);
+        int shade = util::rand_int(90, 150);
         uint32_t c = px::rgb(shade, shade * 3 / 4, shade / 2);
         px::circle(bg_.data(), RENDER_W, RENDER_H, static_cast<float>(x),
                    static_cast<float>(y), static_cast<float>(r), c);
@@ -347,7 +356,7 @@ void AquariumEffect::build_background() {
 }
 
 void AquariumEffect::respawn_fish(Fish& f, bool at_edge) {
-    int kind_roll = rand_int(0, 9);
+    int kind_roll = util::rand_int(0, 9);
     if (kind_roll < 2) f.kind = FishKind::Clown;
     else if (kind_roll < 4) f.kind = FishKind::Tang;
     else if (kind_roll < 6) f.kind = FishKind::Angelfish;
@@ -358,24 +367,24 @@ void AquariumEffect::respawn_fish(Fish& f, bool at_edge) {
     float y_lo = 40.0f, y_hi = 150.0f;
     switch (f.kind) {
         case FishKind::Clown:
-            f.len = rand_float(10.0f, 13.0f);
-            f.height = rand_float(6.0f, 8.0f);
+            f.len = util::rand_float(10.0f, 13.0f);
+            f.height = util::rand_float(6.0f, 8.0f);
             f.body = px::rgb(255, 120, 30);
             f.belly = px::rgb(255, 175, 85);
             f.accent = px::rgb(255, 245, 230);
             f.fin = px::rgb(240, 90, 20);
             break;
         case FishKind::Tang:
-            f.len = rand_float(11.0f, 14.0f);
-            f.height = rand_float(7.0f, 9.0f);
+            f.len = util::rand_float(11.0f, 14.0f);
+            f.height = util::rand_float(7.0f, 9.0f);
             f.body = px::rgb(40, 110, 220);
             f.belly = px::rgb(90, 160, 245);
             f.accent = px::rgb(255, 215, 60);
             f.fin = px::rgb(255, 215, 60);
             break;
         case FishKind::Angelfish:
-            f.len = rand_float(9.0f, 11.0f);
-            f.height = rand_float(10.0f, 12.0f);
+            f.len = util::rand_float(9.0f, 11.0f);
+            f.height = util::rand_float(10.0f, 12.0f);
             f.body = px::rgb(245, 225, 140);
             f.belly = px::rgb(255, 245, 200);
             f.accent = px::rgb(45, 45, 55);
@@ -384,13 +393,13 @@ void AquariumEffect::respawn_fish(Fish& f, bool at_edge) {
             speed_hi = 24.0f;
             break;
         case FishKind::Guppy: {
-            f.len = rand_float(6.0f, 8.0f);
-            f.height = rand_float(4.0f, 5.0f);
+            f.len = util::rand_float(6.0f, 8.0f);
+            f.height = util::rand_float(4.0f, 5.0f);
             const uint32_t bodies[] = {px::rgb(70, 190, 190), px::rgb(150, 100, 220),
                                        px::rgb(240, 150, 60), px::rgb(90, 200, 120)};
             const uint32_t tails[] = {px::rgb(255, 120, 190), px::rgb(255, 220, 90),
                                       px::rgb(120, 220, 255), px::rgb(255, 150, 90)};
-            int pick = rand_int(0, 3);
+            int pick = util::rand_int(0, 3);
             f.body = bodies[pick];
             f.belly = px::shade(f.body, 1.25f);
             f.accent = tails[pick];
@@ -402,8 +411,8 @@ void AquariumEffect::respawn_fish(Fish& f, bool at_edge) {
             break;
         }
         case FishKind::Puffer:
-            f.len = rand_float(8.0f, 10.0f);
-            f.height = rand_float(8.0f, 10.0f);
+            f.len = util::rand_float(8.0f, 10.0f);
+            f.height = util::rand_float(8.0f, 10.0f);
             f.body = px::rgb(235, 200, 120);
             f.belly = px::rgb(250, 235, 190);
             f.accent = px::rgb(140, 100, 60);
@@ -415,16 +424,16 @@ void AquariumEffect::respawn_fish(Fish& f, bool at_edge) {
             break;
     }
 
-    bool goes_right = rand_int(0, 1) == 0;
-    float speed = rand_float(speed_lo, speed_hi);
+    bool goes_right = util::rand_int(0, 1) == 0;
+    float speed = util::rand_float(speed_lo, speed_hi);
     f.speed = goes_right ? speed : -speed;
     f.x = at_edge ? (goes_right ? -f.len * 2.0f : RENDER_W + f.len * 2.0f)
-                  : rand_float(0.0f, static_cast<float>(RENDER_W));
-    f.base_y = rand_float(y_lo, y_hi);
-    f.bob_phase = rand_float(0.0f, TAU);
-    f.bob_freq = rand_float(1.2f, 2.2f);
-    f.bob_amp = rand_float(3.0f, 7.0f);
-    f.tail_phase = rand_float(0.0f, TAU);
+                  : util::rand_float(0.0f, static_cast<float>(RENDER_W));
+    f.base_y = util::rand_float(y_lo, y_hi);
+    f.bob_phase = util::rand_float(0.0f, TAU);
+    f.bob_freq = util::rand_float(1.2f, 2.2f);
+    f.bob_amp = util::rand_float(3.0f, 7.0f);
+    f.tail_phase = util::rand_float(0.0f, TAU);
 
     switch (f.kind) {
         case FishKind::Clown: f.trait = Trait::Playful; break;
@@ -433,28 +442,31 @@ void AquariumEffect::respawn_fish(Fish& f, bool at_edge) {
         case FishKind::Guppy: f.trait = Trait::Greedy; break;
         default: f.trait = Trait::Lazy; break;
     }
-    f.growth = (rand_int(0, 2) == 0) ? 0 : 1;
+    f.growth = (util::rand_int(0, 2) == 0) ? 0 : 1;
     f.growth_progress = 0.0f;
-    f.hunger = rand_float(58.0f, 90.0f);
-    f.social = rand_float(55.0f, 85.0f);
-    f.fun = rand_float(55.0f, 85.0f);
-    f.tameness = rand_float(0.2f, 0.4f);
-    f.coin_timer = rand_float(8.0f, 20.0f);
-    f.call_cooldown = rand_float(4.0f, 12.0f);
+    f.hunger = util::rand_float(58.0f, 90.0f);
+    f.social = util::rand_float(55.0f, 85.0f);
+    f.fun = util::rand_float(55.0f, 85.0f);
+    f.tameness = util::rand_float(0.2f, 0.4f);
+    f.coin_timer = util::rand_float(8.0f, 20.0f);
+    f.call_cooldown = util::rand_float(4.0f, 12.0f);
     f.hop_timer = 0.0f;
     f.rest_timer = 0.0f;
     f.play_timer = 0.0f;
     f.has_target = false;
     f.bubble = BubbleKind::None;
     f.bubble_timer = 0.0f;
+    f.mutations = 0;
+    f.breed_cooldown = util::rand_float(10.0f, 30.0f);
+    reset_bonds(fish_index(f));
 }
 
 void AquariumEffect::respawn_bubble(Bubble& b) {
-    b.x = rand_float(10.0f, RENDER_W - 10.0f);
-    b.y = rand_float(RENDER_H - 15.0f, RENDER_H + 20.0f);
-    b.speed = rand_float(10.0f, 24.0f);
-    b.phase = rand_float(0.0f, TAU);
-    b.radius = rand_int(1, 3);
+    b.x = util::rand_float(10.0f, RENDER_W - 10.0f);
+    b.y = util::rand_float(RENDER_H - 15.0f, RENDER_H + 20.0f);
+    b.speed = util::rand_float(10.0f, 24.0f);
+    b.phase = util::rand_float(0.0f, TAU);
+    b.radius = util::rand_int(1, 3);
 }
 
 

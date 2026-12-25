@@ -29,6 +29,17 @@ public:
 
 private:
     enum class Tool : uint8_t { Context, Pet, Move, Feed };
+    enum { TREAT_FLAKE = 0, TREAT_GROWTH = 1, TREAT_LOVE = 2, TREAT_EVO = 3 };
+
+    static constexpr int MAX_FISH = 12;
+    static constexpr int MAX_MUTATIONS = 2;
+
+    static constexpr int treat_cost(int index) {
+        return index == TREAT_GROWTH ? 2
+             : index == TREAT_LOVE   ? 3
+             : index == TREAT_EVO    ? 4
+                                     : 0;
+    }
 
     void init_scene();
     void build_background();
@@ -36,11 +47,27 @@ private:
     void respawn_bubble(Bubble& b);
     void update_entities(float dt);
     void update_needs(float dt);
+    void update_relationships(float dt);
     void update_coins(float dt);
     void update_emotes(float dt);
+    void update_eggs(float dt);
     void update_fish_ai(Fish& f, size_t fi, float dt);
     void update_fish_control(Fish& f, size_t fi, float dt);
     void eat_food(Fish& f, Food& fd);
+    void try_breed(Fish& eater, size_t idx);
+    void spawn_egg(int a, int b);
+    void hatch_egg(const Egg& e);
+    void spawn_baby(int a, int b, float x, float y);
+    void spawn_treat(FoodKind kind, float cx, float cy);
+    void drop_selected_treat(float cx, float cy);
+    bool grant_mutation(Fish& f);
+    static int mutation_count(uint8_t m);
+    static bool has_mutation(const Fish& f, uint8_t m);
+    static int bond_tier(float bond);
+    float bond_between(int a, int b) const;
+    int best_partner(int idx, float min_bond) const;
+    void reset_bonds(int idx);
+    int fish_index(const Fish& f) const;
     void collect_coin(size_t idx);
     void wake_up();
     float ui_alpha() const;
@@ -79,8 +106,10 @@ private:
     void draw_emotes();
     void draw_thought_bubble(const Fish& f);
     void draw_dock();
+    void draw_treat_strip();
     void draw_radial();
     void draw_coin_counter();
+    void draw_eggs();
     static void draw_icon(uint32_t* buf, float cx, float cy, float r, Icon icon,
                           float a);
 
@@ -98,6 +127,7 @@ private:
     static constexpr int DOCK_H = DOCK_CELL + 2 * DOCK_PAD;
     static constexpr int DOCK_X = RENDER_W - DOCK_W - 4;
     static constexpr int DOCK_Y = RENDER_H - DOCK_H - 4;
+    static constexpr int TREAT_Y = DOCK_Y - DOCK_H - 2;
 
     std::vector<uint32_t> cache_;
     std::vector<uint32_t> bg_;
@@ -114,10 +144,13 @@ private:
     std::vector<Food> food_;
     std::vector<Coin> coins_;
     std::vector<Emote> emotes_;
+    std::vector<Egg> eggs_;
+    std::array<std::array<float, MAX_FISH>, MAX_FISH> bonds_{};
 
     int selected_fish_ = -1;
     bool radial_open_ = false;
     Tool tool_ = Tool::Context;
+    int selected_treat_ = TREAT_FLAKE;
     float awake_timer_ = 0.0f;
     int coins_collected_ = 0;
     float coin_counter_timer_ = 0.0f;

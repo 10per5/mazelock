@@ -1,9 +1,10 @@
 #include "effects/fish/aquarium.hpp"
 #include "effects/fish/util.hpp"
+#include "util/rng.hpp"
+#include "cfg/constants.hpp"
 #include "effects/color_wash.hpp"
 #include "effects/pixel_art.hpp"
 #include "ui/game_keys.hpp"
-#include "cfg/constants.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -14,14 +15,14 @@ AquariumEffect::AquariumEffect() = default;
 
 bool AquariumEffect::handles_key(KeySymbol ks) const {
     return gamekeys::is_movement_key(ks) || ks == KEY_TAB ||
-           (ks >= '1' && ks <= '4');
+           (ks >= KEY_1 && ks <= KEY_4);
 }
 
 void AquariumEffect::on_key(KeySymbol ks, bool press) {
     if (press) wake_up();
-    if (ks >= '1' && ks <= '4') {
+    if (ks >= KEY_1 && ks <= KEY_4) {
         if (press) {
-            tool_ = static_cast<Tool>(ks - '1');
+            tool_ = static_cast<Tool>(ks - KEY_1);
             if (tool_ != Tool::Context) radial_open_ = false;
         }
         return;
@@ -101,7 +102,7 @@ void AquariumEffect::on_pointer(float nx, float ny, int button,
             }
             break;
         case Tool::Feed:
-            feed_at(cx, cy);
+            drop_selected_treat(cx, cy);
             break;
     }
 }
@@ -120,14 +121,14 @@ void AquariumEffect::feed_at(float cx, float cy) {
     float by = std::clamp(cy, 18.0f, 168.0f);
     for (int i = 0; i < 5; ++i) {
         Food fd;
-        fd.x = std::clamp(bx + rand_float(-7.0f, 7.0f), 6.0f,
+        fd.x = std::clamp(bx + util::rand_float(-7.0f, 7.0f), 6.0f,
                           static_cast<float>(RENDER_W - 6));
-        fd.y = by + rand_float(-5.0f, 5.0f);
-        fd.vy = rand_float(4.0f, 9.0f);
-        fd.phase = rand_float(0.0f, TAU);
-        fd.life = rand_float(11.0f, 16.0f);
-        fd.size = rand_float(1.0f, 1.8f);
-        fd.color = flake_cols[rand_int(0, 3)];
+        fd.y = by + util::rand_float(-5.0f, 5.0f);
+        fd.vy = util::rand_float(4.0f, 9.0f);
+        fd.phase = util::rand_float(0.0f, TAU);
+        fd.life = util::rand_float(11.0f, 16.0f);
+        fd.size = util::rand_float(1.0f, 1.8f);
+        fd.color = flake_cols[util::rand_int(0, 3)];
         food_.push_back(fd);
     }
 }
@@ -198,6 +199,7 @@ void AquariumEffect::update(float dt) {
         draw_jellyfish(j);
     for (const auto& f : fish_)
         draw_fish(f);
+    draw_eggs();
     draw_food();
     draw_coins();
     for (const auto& s : shrimp_)
@@ -227,6 +229,7 @@ void AquariumEffect::update(float dt) {
             selected_fish_ < static_cast<int>(fish_.size()))
             draw_selection_marker(fish_[static_cast<size_t>(selected_fish_)]);
         draw_dock();
+        draw_treat_strip();
         draw_radial();
         draw_coin_counter();
     }
