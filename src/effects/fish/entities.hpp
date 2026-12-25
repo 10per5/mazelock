@@ -78,6 +78,7 @@ struct Fish {
 
     uint8_t mutations = 0;
     float breed_cooldown = 0.0f;
+    float turn_timer = 0.0f;
 };
 
 struct Food {

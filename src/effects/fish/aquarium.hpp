@@ -53,6 +53,9 @@ private:
     void update_eggs(float dt);
     void update_fish_ai(Fish& f, size_t fi, float dt);
     void update_fish_control(Fish& f, size_t fi, float dt);
+    void update_separation();
+    void constrain_fish_y(Fish& f) const;
+    void turn_fish(Fish& f, float dir, float boost = 1.0f);
     void eat_food(Fish& f, Food& fd);
     void try_breed(Fish& eater, size_t idx);
     void spawn_egg(int a, int b);

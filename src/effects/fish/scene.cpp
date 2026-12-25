@@ -454,6 +454,7 @@ void AquariumEffect::respawn_fish(Fish& f, bool at_edge) {
     f.rest_timer = 0.0f;
     f.play_timer = 0.0f;
     f.has_target = false;
+    f.turn_timer = 0.0f;
     f.bubble = BubbleKind::None;
     f.bubble_timer = 0.0f;
     f.mutations = 0;

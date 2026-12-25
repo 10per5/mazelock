@@ -94,10 +94,10 @@ void AquariumEffect::on_pointer(float nx, float ny, int button,
                 Fish& f = fish_[static_cast<size_t>(selected_fish_)];
                 f.target_x = std::clamp(cx, 14.0f,
                                         static_cast<float>(RENDER_W - 14));
-                f.target_y = std::clamp(
-                    cy, 22.0f,
-                    static_cast<float>(floor_y_at(static_cast<int>(f.target_x)) - 9));
+                f.target_y = std::clamp(cy, fish_top_y(),
+                                        fish_bottom_y(f.target_x));
                 f.has_target = true;
+                f.turn_timer = 0.0f;
                 f.rest_timer = 0.0f;
             }
             break;

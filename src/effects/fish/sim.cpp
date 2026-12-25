@@ -77,6 +77,51 @@ void AquariumEffect::reset_bonds(int idx) {
     }
 }
 
+void AquariumEffect::constrain_fish_y(Fish& f) const {
+    f.base_y = std::clamp(f.base_y, fish_top_y(), fish_bottom_y(f.x));
+}
+
+void AquariumEffect::turn_fish(Fish& f, float dir, float boost) {
+    if (dir == 0.0f || f.turn_timer > 0.0f) return;
+    bool going_right = f.speed >= 0.0f;
+    if ((dir > 0.0f) == going_right) return;
+    float sp = std::clamp(std::abs(f.speed) * boost, 12.0f, 46.0f);
+    f.speed = dir > 0.0f ? sp : -sp;
+    f.turn_timer = 0.32f;
+}
+
+void AquariumEffect::update_separation() {
+    int n = std::min(static_cast<int>(fish_.size()), MAX_FISH);
+    for (int i = 0; i < n; ++i) {
+        for (int j = i + 1; j < n; ++j) {
+            Fish& a = fish_[static_cast<size_t>(i)];
+            Fish& b = fish_[static_cast<size_t>(j)];
+            if (a.x < 0.0f || a.x > RENDER_W || b.x < 0.0f || b.x > RENDER_W)
+                continue;
+            float min_dist =
+                13.0f * (fish_scale(a) + fish_scale(b)) * 0.5f;
+            float dx = a.x - b.x;
+            float dy = a.base_y - b.base_y;
+            float d2 = dx * dx + dy * dy;
+            if (d2 >= min_dist * min_dist || d2 < 1e-4f) continue;
+            float d = std::sqrt(d2);
+            float nx = dx / d;
+            float ny = dy / d;
+            if (std::abs(ny) < 0.15f)
+                ny = ((i + j) % 2 == 0) ? 1.0f : -1.0f;
+            float push = (min_dist - d) * 0.45f;
+            a.x = std::clamp(a.x + nx * push, 10.0f,
+                             static_cast<float>(RENDER_W - 10));
+            b.x = std::clamp(b.x - nx * push, 10.0f,
+                             static_cast<float>(RENDER_W - 10));
+            a.base_y += ny * push;
+            b.base_y -= ny * push;
+            constrain_fish_y(a);
+            constrain_fish_y(b);
+        }
+    }
+}
+
 float AquariumEffect::fish_y(const Fish& f) const {
     float y = f.base_y + std::sin(time_ * f.bob_freq + f.bob_phase) * f.bob_amp;
     if (f.hop_timer > 0.0f) {
@@ -370,6 +415,9 @@ void AquariumEffect::update_needs(float dt) {
         }
         if (f.call_cooldown > 0.0f) f.call_cooldown -= dt;
         if (f.breed_cooldown > 0.0f) f.breed_cooldown -= dt;
+        if (f.turn_timer > 0.0f) f.turn_timer -= dt;
+        float sp = std::clamp(std::abs(f.speed), 8.0f, 48.0f);
+        f.speed = (f.speed >= 0.0f) ? sp : -sp;
 
         float decay = (f.rest_timer > 0.0f) ? 0.4f : 1.0f;
         float hunger_rate = (f.trait == Trait::Greedy) ? 0.68f : 0.5f;
@@ -606,11 +654,12 @@ void AquariumEffect::update_fish_control(Fish& f, size_t fi, float dt) {
     }
     if (vy != 0.0f) f.base_y += vy * 46.0f * dt;
     f.x = std::clamp(f.x, 16.0f, static_cast<float>(RENDER_W - 16));
-    f.base_y = std::clamp(f.base_y, 24.0f, 158.0f);
+    constrain_fish_y(f);
     float scale = fish_scale(f);
+    float eat_reach_y = std::max(f.height * scale * 1.3f, 11.0f);
     for (auto& fd : food_) {
         if (!fd.eaten && std::abs(fd.x - f.x) < f.len * scale * 0.9f &&
-            std::abs(fd.y - f.base_y) < f.height * scale * 1.2f)
+            std::abs(fd.y - f.base_y) < eat_reach_y)
             eat_food(f, fd);
     }
 }
@@ -630,14 +679,21 @@ void AquariumEffect::update_fish_ai(Fish& f, size_t fi, float dt) {
     if (f.has_target) {
         float dx = f.target_x - f.x;
         float dy = f.target_y - f.base_y;
-        if (std::abs(dx) < 5.0f && std::abs(dy) < 5.0f) {
+        bool at_x = std::abs(dx) < 6.0f;
+        bool at_y = std::abs(dy) < 8.0f;
+        bool at_floor = f.base_y >= fish_bottom_y(f.x) - 1.0f &&
+                        f.target_y > f.base_y;
+        if (at_x && (at_y || at_floor)) {
             f.has_target = false;
         } else {
-            float sp = std::max(std::abs(f.speed), 28.0f);
-            f.speed = (dx >= 0.0f) ? sp : -sp;
+            float want_dir = dx >= 0.0f ? 1.0f : -1.0f;
+            turn_fish(f, want_dir, 1.0f);
+            if ((f.speed >= 0.0f) == (want_dir > 0.0f) &&
+                std::abs(f.speed) < 28.0f)
+                f.speed = want_dir * 28.0f;
             f.x += f.speed * dt;
             f.base_y += std::clamp(dy, -1.0f, 1.0f) * 38.0f * dt;
-            f.base_y = std::clamp(f.base_y, 24.0f, 158.0f);
+            constrain_fish_y(f);
             return;
         }
     }
@@ -647,6 +703,7 @@ void AquariumEffect::update_fish_ai(Fish& f, size_t fi, float dt) {
     if (f.trait == Trait::Active) mood_mult *= 1.18f;
     if (f.trait == Trait::Lazy) mood_mult *= 0.82f;
     if (has_mutation(f, MUT_SWIFT)) mood_mult *= 1.16f;
+    mood_mult = std::min(mood_mult, 1.35f);
 
     // Food is always worth a detour.
     if (!food_.empty()) {
@@ -669,13 +726,12 @@ void AquariumEffect::update_fish_ai(Fish& f, size_t fi, float dt) {
             float dy = fd.y - f.base_y;
             if (std::abs(dx) > f.len * scale * 0.35f) {
                 float want = dx > 0.0f ? 1.0f : -1.0f;
-                if ((f.speed > 0.0f) != (want > 0.0f))
-                    f.speed = -f.speed * 1.12f;
+                turn_fish(f, want, 1.10f);
             }
             f.base_y += std::clamp(dy, -1.0f, 1.0f) * 42.0f * dt;
-            f.base_y = std::clamp(f.base_y, 24.0f, 158.0f);
+            constrain_fish_y(f);
             if (std::abs(dx) < f.len * scale * 0.75f &&
-                std::abs(dy) < f.height * scale * 1.15f)
+                std::abs(dy) < std::max(f.height * scale * 1.3f, 11.0f))
                 eat_food(f, fd);
             f.x += f.speed * mood_mult * dt;
             if (f.speed > 0.0f && f.x > RENDER_W + f.len * 2.0f + 4.0f)
@@ -710,9 +766,9 @@ void AquariumEffect::update_fish_ai(Fish& f, size_t fi, float dt) {
             const Fish& other = fish_[static_cast<size_t>(nearest)];
             float dx = other.x - f.x;
             float dy = other.base_y - f.base_y;
-            if (std::abs(dx) > 24.0f) {
+            if (std::abs(dx) > 26.0f) {
                 float want = dx > 0.0f ? 1.0f : -1.0f;
-                if ((f.speed > 0.0f) != (want > 0.0f)) f.speed = -f.speed;
+                turn_fish(f, want);
             }
             f.base_y += std::clamp(dy, -1.0f, 1.0f) * 18.0f * dt;
             if (std::abs(dx) < 34.0f && std::abs(dy) < 20.0f)
@@ -734,9 +790,9 @@ void AquariumEffect::update_fish_ai(Fish& f, size_t fi, float dt) {
             const Bubble& b = bubbles_[static_cast<size_t>(nearest)];
             float dx = b.x - f.x;
             float dy = b.y - f.base_y;
-            if (std::abs(dx) > 4.0f) {
+            if (std::abs(dx) > 6.0f) {
                 float want = dx > 0.0f ? 1.0f : -1.0f;
-                if ((f.speed > 0.0f) != (want > 0.0f)) f.speed = -f.speed;
+                turn_fish(f, want);
             }
             f.base_y += std::clamp(dy, -1.0f, 1.0f) * 22.0f * dt;
             if (std::abs(dx) < 12.0f && std::abs(dy) < 12.0f)
@@ -745,7 +801,7 @@ void AquariumEffect::update_fish_ai(Fish& f, size_t fi, float dt) {
     }
 
     f.x += f.speed * mood_mult * dt;
-    f.base_y = std::clamp(f.base_y, 24.0f, 158.0f);
+    constrain_fish_y(f);
     if (f.speed > 0.0f && f.x > RENDER_W + f.len * 2.0f + 4.0f)
         respawn_fish(f, true);
     else if (f.speed < 0.0f && f.x < -f.len * 2.0f - 4.0f)
@@ -762,6 +818,7 @@ void AquariumEffect::update_entities(float dt) {
         else
             update_fish_ai(f, fi, dt);
     }
+    update_separation();
     update_eggs(dt);
 
     for (auto& s : shrimp_) {
