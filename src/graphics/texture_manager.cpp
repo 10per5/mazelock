@@ -5,6 +5,7 @@
 #include <cmath>
 #include <algorithm>
 
+#include "effects/pixel_art.hpp"
 #include "game/singleton.hpp"
 
 bool TextureManager::init(const std::string& tex_dir) {
@@ -45,7 +46,8 @@ bool TextureManager::load_from_png(const std::string& dir) {
     // Flower art is optional even in PNG mode — fall back to procedural
     // designs per-slot instead of failing the whole load.
     static const char* flower_files[FLOWER_COUNT] = {
-        "flower0.png", "flower1.png", "flower2.png", "flower3.png"
+        "flower0.png", "flower1.png", "flower2.png", "flower3.png",
+        "flower4.png", "flower5.png", "flower6.png", "flower7.png"
     };
     generate_flowers();
     for (int i = 0; i < FLOWER_COUNT; ++i) {
@@ -224,131 +226,396 @@ void TextureManager::generate_start() {
 }
 
 // ---------------------------------------------------------------------------
-// Flower designs — used by FlowerMagnifierEffect. 32x32, alpha 0x00 outside
-// the petals so the effect can composite over its own background.
+// Flower designs — used by FlowerMagnifierEffect. 48x48, alpha 0x00 outside
+// the petals so the effect can composite over its own background. Each design
+// is just the bloom (stems/leaves are drawn by the garden effect), centred on
+// the texture so it can be scaled and swayed cleanly.
 // ---------------------------------------------------------------------------
+
+static constexpr float FLOWER_TAU = 6.28318530718f;
+
+static float fold_angle(float ang, float sector) {
+    float a = std::fmod(ang + sector * 0.5f, sector);
+    if (a < 0.0f) a += sector;
+    return a - sector * 0.5f;
+}
 
 void TextureManager::generate_flowers() {
     generate_flower_daisy(flowers_[0]);
     generate_flower_tulip(flowers_[1]);
     generate_flower_sunflower(flowers_[2]);
     generate_flower_rose(flowers_[3]);
+    generate_flower_poppy(flowers_[4]);
+    generate_flower_lavender(flowers_[5]);
+    generate_flower_bluebell(flowers_[6]);
+    generate_flower_buttercup(flowers_[7]);
 }
 
 void TextureManager::generate_flower_daisy(Texture& t) {
-    int w = 32, h = 32;
+    int w = 48, h = 48;
     t.create(w, h);
+    const int petals = 12;
+    const float sector = FLOWER_TAU / petals;
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
-            float cx = x - 16.0f + 0.5f;
-            float cy = y - 16.0f + 0.5f;
-            float dist = std::sqrt(cx * cx + cy * cy);
-            float ang = std::atan2(cy, cx);
+            float dx = x + 0.5f - 24.0f;
+            float dy = y + 0.5f - 24.0f;
+            float dist = std::sqrt(dx * dx + dy * dy);
+            float ang = std::atan2(dy, dx);
             uint32_t c = 0x00000000;
 
-            // 8 rounded petals, white with a soft pink tip
-            float petal_r = 13.0f + 2.5f * std::cos(ang * 8.0f);
-            if (dist < petal_r && dist > 3.5f) {
-                float t2 = (dist - 3.5f) / (petal_r - 3.5f);
-                int shade = 255 - static_cast<int>(30.0f * t2);
-                c = 0xFF000000 | (shade << 16) | ((shade - 10) << 8) | (shade - 5 > 200 ? 220 : 235);
+            float a = fold_angle(ang, sector);
+            float radial = dist * std::cos(a);
+            float tang = dist * std::sin(a);
+            float u = (radial - 12.5f) / 10.0f;
+            float v = tang / 4.4f;
+            if (std::abs(u) < 1.0f) {
+                float wf = std::sqrt(std::max(0.0f, 1.0f - u * u));
+                float lim = 0.25f + 0.75f * wf;
+                if (std::abs(v) <= lim) {
+                    float shade = 0.86f + 0.14f * (1.0f - std::abs(v) / (lim + 0.001f));
+                    float tip = std::clamp((radial - 10.0f) / 12.0f, 0.0f, 1.0f);
+                    int r = 255;
+                    int g = static_cast<int>(248 - 28 * tip);
+                    int b = static_cast<int>(242 - 8 * tip);
+                    if (std::abs(tang) < 0.65f && radial > 7.0f) {
+                        r -= 16;
+                        g -= 16;
+                        b -= 12;
+                    }
+                    c = px::rgb(static_cast<int>(r * shade),
+                                static_cast<int>(g * shade),
+                                static_cast<int>(b * shade));
+                }
             }
-            // Yellow center disc
-            if (dist <= 5.0f)
-                c = 0xFFFFCC33;
-            if (dist <= 5.0f && dist > 3.0f && (static_cast<int>(ang * 6.0f) & 1))
-                c = 0xFFE0A81F;
-
+            if (dist <= 6.4f) {
+                float t2 = dist / 6.4f;
+                int r = static_cast<int>(255 - 15 * t2);
+                int g = static_cast<int>(205 - 40 * t2);
+                int b = static_cast<int>(45 - 15 * t2);
+                if (px::hash2(x / 2, y / 2) > 0.62f) {
+                    r -= 22;
+                    g -= 22;
+                    b -= 10;
+                }
+                c = px::rgb(r, g, b);
+            }
             t.set_pixel(x, y, c);
         }
     }
 }
 
 void TextureManager::generate_flower_tulip(Texture& t) {
-    int w = 32, h = 32;
+    int w = 48, h = 48;
     t.create(w, h);
+    struct Petal { float ox, oy, rx, ry, rot; uint32_t col; };
+    const Petal petals[3] = {
+        {-5.0f, 1.0f, 5.5f, 12.0f, -0.28f, px::rgb(205, 35, 75)},
+        { 5.0f, 1.0f, 5.5f, 12.0f,  0.28f, px::rgb(205, 35, 75)},
+        { 0.0f,-2.0f, 6.5f, 14.0f,  0.00f, px::rgb(238, 55, 98)},
+    };
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
+            float fx = x + 0.5f - 24.0f;
+            float fy = y + 0.5f - 24.0f;
             uint32_t c = 0x00000000;
-            float fx = (x - 16.0f + 0.5f) / 10.0f;
-            float fy = (y - 12.0f + 0.5f) / 13.0f;
-
-            // Cup-shaped bloom: wide at the base (fy ~ 0.6), tapering to a point on top
-            float profile = 1.0f - std::abs(fy);
-            float width_at_y = profile * (1.0f - 0.35f * std::max(0.0f, -fy));
-            if (fy > -1.0f && fy < 1.0f && std::abs(fx) < width_at_y) {
-                float shade = 0.75f + 0.25f * (1.0f - std::abs(fx) / (width_at_y + 0.001f));
-                int r = static_cast<int>(220 * shade);
-                int g = static_cast<int>(40 * shade);
-                int b = static_cast<int>(90 * shade);
-                c = 0xFF000000 | (r << 16) | (g << 8) | b;
+            for (int i = 0; i < 3; ++i) {
+                const Petal& p = petals[i];
+                float co = std::cos(p.rot), si = std::sin(p.rot);
+                float lx = (fx - p.ox) * co + (fy - p.oy) * si;
+                float ly = -(fx - p.ox) * si + (fy - p.oy) * co;
+                float d = (lx * lx) / (p.rx * p.rx) + (ly * ly) / (p.ry * p.ry);
+                if (d <= 1.0f) {
+                    float shade = 0.72f + 0.28f * (1.0f - d);
+                    int r = static_cast<int>(((p.col >> 16) & 0xFF) * shade);
+                    int g = static_cast<int>(((p.col >> 8) & 0xFF) * shade);
+                    int b = static_cast<int>((p.col & 0xFF) * shade);
+                    if (i == 2 && lx < -1.5f && ly < 2.0f) {
+                        r += 20; g += 35; b += 30;
+                    }
+                    c = px::rgb(r, g, b);
+                }
             }
-            // Stem
-            if (x >= 15 && x <= 16 && y >= 22 && y < 32)
-                c = 0xFF339933;
-            // Leaf
-            if (y >= 24 && y <= 28 && x >= 17 && x <= 22 && (x - 17) <= (28 - y))
-                c = 0xFF44AA44;
-
+            // Small green calyx at the base.
+            float gx = fx / 4.5f;
+            float gy = (fy - 16.0f) / 3.5f;
+            if (gx * gx + gy * gy <= 1.0f)
+                c = px::rgb(58, 128, 52);
             t.set_pixel(x, y, c);
         }
     }
 }
 
 void TextureManager::generate_flower_sunflower(Texture& t) {
-    int w = 32, h = 32;
+    int w = 48, h = 48;
     t.create(w, h);
+    const int petals = 18;
+    const float sector = FLOWER_TAU / petals;
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
-            float cx = x - 16.0f + 0.5f;
-            float cy = y - 16.0f + 0.5f;
-            float dist = std::sqrt(cx * cx + cy * cy);
-            float ang = std::atan2(cy, cx);
+            float dx = x + 0.5f - 24.0f;
+            float dy = y + 0.5f - 24.0f;
+            float dist = std::sqrt(dx * dx + dy * dy);
+            float ang = std::atan2(dy, dx);
             uint32_t c = 0x00000000;
 
-            // Long pointed petals
-            float petal_r = 15.5f + 1.5f * std::sin(ang * 12.0f);
-            if (dist < petal_r && dist > 7.0f) {
-                int shade = 210 + static_cast<int>(30.0f * std::cos(ang * 12.0f));
-                if (shade > 255) shade = 255;
-                c = 0xFF000000 | (shade << 16) | ((shade > 60 ? shade - 60 : 0) << 8) | 0x10;
+            float a = fold_angle(ang, sector);
+            float radial = dist * std::cos(a);
+            float tang = dist * std::sin(a);
+            float u = (radial - 15.0f) / 8.0f;
+            float v = tang / 3.4f;
+            if (std::abs(u) < 1.0f) {
+                float wf = std::sqrt(std::max(0.0f, 1.0f - u * u));
+                float lim = 0.20f + 0.80f * wf;
+                if (std::abs(v) <= lim) {
+                    float shade = 0.78f + 0.22f * (1.0f - std::abs(v) / (lim + 0.001f));
+                    float tip = std::clamp((radial - 10.0f) / 14.0f, 0.0f, 1.0f);
+                    int r = static_cast<int>((235 + 20 * tip) * shade);
+                    int g = static_cast<int>((175 + 45 * tip) * shade);
+                    int b = static_cast<int>((20 + 30 * tip) * shade);
+                    c = px::rgb(r, g, b);
+                }
             }
-            // Brown seed disc with a speckled pattern
-            if (dist <= 7.5f) {
-                bool speckle = ((static_cast<int>(dist * 2.0f) + static_cast<int>(ang * 5.0f)) & 1) != 0;
-                c = speckle ? 0xFF5C3A1E : 0xFF7A4E2A;
+            if (dist <= 8.6f) {
+                float t2 = dist / 8.6f;
+                float spiral = std::sin(ang * 8.0f + dist * 1.1f);
+                uint32_t base = px::mix(px::rgb(72, 42, 20), px::rgb(112, 68, 30),
+                                        0.5f + 0.5f * spiral);
+                if (dist > 7.2f)
+                    base = px::mix(base, px::rgb(160, 95, 35), 0.5f);
+                int r = static_cast<int>(((base >> 16) & 0xFF) * (0.85f + 0.15f * (1.0f - t2)));
+                int g = static_cast<int>(((base >> 8) & 0xFF) * (0.85f + 0.15f * (1.0f - t2)));
+                int b = static_cast<int>((base & 0xFF) * (0.85f + 0.15f * (1.0f - t2)));
+                if (px::hash2(x, y) > 0.80f) { r += 20; g += 15; b += 8; }
+                c = px::rgb(r, g, b);
             }
-
             t.set_pixel(x, y, c);
         }
     }
 }
 
 void TextureManager::generate_flower_rose(Texture& t) {
-    int w = 32, h = 32;
+    int w = 48, h = 48;
     t.create(w, h);
+    struct Ring {
+        int petals;
+        float rot;
+        float radial_center;
+        float half_len;
+        float half_w;
+        uint32_t col;
+    };
+    const Ring rings[4] = {
+        {5, 0.00f, 12.0f, 10.0f, 9.0f, px::rgb(190, 35, 65)},
+        {5, 0.63f,  8.0f,  8.0f, 7.0f, px::rgb(215, 55, 85)},
+        {4, 0.30f,  4.5f,  6.0f, 5.0f, px::rgb(235, 80, 110)},
+        {3, 0.90f,  2.0f,  4.0f, 3.5f, px::rgb(245, 110, 135)},
+    };
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
-            float cx = x - 16.0f + 0.5f;
-            float cy = y - 16.0f + 0.5f;
-            float dist = std::sqrt(cx * cx + cy * cy);
-            float ang = std::atan2(cy, cx);
+            float dx = x + 0.5f - 24.0f;
+            float dy = y + 0.5f - 24.0f;
+            float dist = std::sqrt(dx * dx + dy * dy);
+            float ang = std::atan2(dy, dx);
+            uint32_t c = 0x00000000;
+            for (const auto& ring : rings) {
+                float sector = FLOWER_TAU / ring.petals;
+                float a = fold_angle(ang - ring.rot, sector);
+                float radial = dist * std::cos(a);
+                float tang = dist * std::sin(a);
+                float u = (radial - ring.radial_center) / ring.half_len;
+                float v = tang / ring.half_w;
+                float d = u * u + v * v;
+                if (d > 1.0f) continue;
+                float shade = 0.72f + 0.36f * (1.0f - std::sqrt(d));
+                if (d > 0.80f) shade *= 0.78f;
+                if (dx < -3.0f && dy < -3.0f) shade += 0.12f;
+                int r = static_cast<int>(((ring.col >> 16) & 0xFF) * shade);
+                int g = static_cast<int>(((ring.col >> 8) & 0xFF) * shade);
+                int b = static_cast<int>((ring.col & 0xFF) * shade);
+                c = px::rgb(r, g, b);
+            }
+            t.set_pixel(x, y, c);
+        }
+    }
+}
+
+void TextureManager::generate_flower_poppy(Texture& t) {
+    int w = 48, h = 48;
+    t.create(w, h);
+    const int petals = 5;
+    const float sector = FLOWER_TAU / petals;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            float dx = x + 0.5f - 24.0f;
+            float dy = y + 0.5f - 24.0f;
+            float dist = std::sqrt(dx * dx + dy * dy);
+            float ang = std::atan2(dy, dx);
             uint32_t c = 0x00000000;
 
-            // Layered spiral petals — a few concentric rings, each slightly
-            // rotated, giving a rolled-bloom silhouette instead of flat petals.
-            for (int ring = 3; ring >= 0; --ring) {
-                float ring_r = 5.0f + ring * 3.0f;
-                float wobble = 1.5f * std::cos(ang * 5.0f + ring * 1.1f);
-                if (dist < ring_r + wobble) {
-                    int base = 150 + ring * 25;
-                    int r = std::min(255, base + 40);
-                    int g = std::max(0, base - 90);
-                    int b = std::max(0, base - 70);
-                    c = 0xFF000000 | (r << 16) | (g << 8) | b;
+            float a = fold_angle(ang, sector);
+            float radial = dist * std::cos(a);
+            float tang = dist * std::sin(a);
+            float u = (radial - 11.0f) / 11.0f;
+            float v = tang / 9.5f;
+            float d = u * u + v * v;
+            if (d <= 1.0f) {
+                float shade = 0.78f + 0.22f * (1.0f - std::sqrt(d));
+                float tip = std::clamp((radial - 8.0f) / 14.0f, 0.0f, 1.0f);
+                int r = static_cast<int>((215 + 35 * tip) * shade);
+                int g = static_cast<int>((35 + 55 * tip) * shade);
+                int b = static_cast<int>((30 + 20 * tip) * shade);
+                if (std::abs(tang) < 0.8f && radial > 5.0f) {
+                    r = static_cast<int>(r * 0.85f);
+                    g = static_cast<int>(g * 0.85f);
+                    b = static_cast<int>(b * 0.85f);
                 }
+                if (dx < -3.0f && dy < -3.0f && radial > 8.0f) {
+                    r += 15; g += 12; b += 10;
+                }
+                c = px::rgb(r, g, b);
             }
+            if (dist <= 5.2f) {
+                float t2 = dist / 5.2f;
+                c = px::mix(px::rgb(70, 30, 50), px::rgb(45, 20, 35), t2);
+            }
+            if (dist > 4.5f && dist < 6.8f && std::sin(ang * 10.0f) > 0.30f)
+                c = px::rgb(245, 205, 60);
+            t.set_pixel(x, y, c);
+        }
+    }
+}
 
+void TextureManager::generate_flower_lavender(Texture& t) {
+    int w = 48, h = 48;
+    t.create(w, h);
+    struct Floret { float x, y; uint32_t c; };
+    std::vector<Floret> florets;
+    for (int r = 0; r < 10; ++r) {
+        float tr = static_cast<float>(r) / 9.0f;
+        float y = 5.0f + r * 4.2f;
+        float half = 1.5f + 7.5f * std::sin(tr * 3.14159265f);
+        int count = std::max(1, static_cast<int>(half / 2.6f) + 1);
+        for (int i = 0; i < count; ++i) {
+            float x = 24.0f + (count == 1 ? 0.0f
+                                          : (i - (count - 1) * 0.5f) *
+                                                (half * 2.0f / (count - 1)));
+            x += (px::hash2(r * 7 + i, 3) - 0.5f) * 1.5f;
+            y += (px::hash2(r * 5 + i, 9) - 0.5f) * 1.5f;
+            uint32_t c = px::rgb(120 + static_cast<int>(40 * px::hash2(r, i)),
+                                 55 + static_cast<int>(30 * px::hash2(i, r)),
+                                 190 + static_cast<int>(45 * px::hash2(r + 3, i + 2)));
+            florets.push_back({x, y, c});
+        }
+    }
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            float fx = x + 0.5f;
+            float fy = y + 0.5f;
+            uint32_t c = 0x00000000;
+            // Small green base where the stem meets the spike.
+            float gx = (fx - 24.0f) / 2.6f;
+            float gy = (fy - 43.0f) / 4.0f;
+            if (gx * gx + gy * gy <= 1.0f)
+                c = px::rgb(58, 128, 52);
+            float best = 1e9f;
+            uint32_t best_c = 0;
+            for (const auto& f : florets) {
+                float ddx = fx - f.x;
+                float ddy = fy - f.y;
+                float d = ddx * ddx + ddy * ddy;
+                if (d < best) { best = d; best_c = f.c; }
+            }
+            if (best <= 2.6f * 2.6f) {
+                float d = std::sqrt(best);
+                float shade = 0.75f + 0.35f * (1.0f - d / 2.6f);
+                int r = static_cast<int>(((best_c >> 16) & 0xFF) * shade);
+                int g = static_cast<int>(((best_c >> 8) & 0xFF) * shade);
+                int b = static_cast<int>((best_c & 0xFF) * shade);
+                c = px::rgb(r, g, b);
+            }
+            t.set_pixel(x, y, c);
+        }
+    }
+}
+
+void TextureManager::generate_flower_bluebell(Texture& t) {
+    int w = 48, h = 48;
+    t.create(w, h);
+    struct Bell { float x, y; };
+    const Bell bells[3] = {{15.0f, 20.0f}, {24.0f, 26.0f}, {33.0f, 20.0f}};
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            float fx = x + 0.5f;
+            float fy = y + 0.5f;
+            uint32_t c = 0x00000000;
+            for (const auto& bell : bells) {
+                float dx = fx - bell.x;
+                float dy = fy - bell.y;
+                float tt = (dy + 6.0f) / 12.0f;
+                if (tt < 0.0f || tt > 1.0f) continue;
+                float half_w = 2.5f + 3.5f * std::pow(tt, 0.7f);
+                float bottom = 1.0f - 0.12f * std::cos(dx * 1.8f);
+                if (tt > bottom) continue;
+                if (std::abs(dx) > half_w) continue;
+                float shade = 0.75f + 0.25f * (1.0f - std::abs(dx) / half_w) +
+                              0.15f * (1.0f - tt);
+                int r = static_cast<int>((70 + 60 * (1.0f - tt)) * shade);
+                int g = static_cast<int>((110 + 60 * (1.0f - tt)) * shade);
+                int b = static_cast<int>((230 + 25 * (1.0f - tt)) * shade);
+                if (dx < -1.0f && dy < -2.0f) { r += 20; g += 20; b += 15; }
+                c = px::rgb(r, g, b);
+                if (dy < -4.5f && std::abs(dx) < 2.5f)
+                    c = px::rgb(58, 128, 52);
+                if (std::abs(dx) < 1.0f && dy > 4.0f && dy < 6.0f)
+                    c = px::rgb(245, 215, 80);
+            }
+            t.set_pixel(x, y, c);
+        }
+    }
+}
+
+void TextureManager::generate_flower_buttercup(Texture& t) {
+    int w = 48, h = 48;
+    t.create(w, h);
+    const int petals = 5;
+    const float sector = FLOWER_TAU / petals;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            float dx = x + 0.5f - 24.0f;
+            float dy = y + 0.5f - 24.0f;
+            float dist = std::sqrt(dx * dx + dy * dy);
+            float ang = std::atan2(dy, dx);
+            uint32_t c = 0x00000000;
+
+            float a = fold_angle(ang, sector);
+            float radial = dist * std::cos(a);
+            float tang = dist * std::sin(a);
+            float u = (radial - 10.0f) / 10.0f;
+            float v = tang / 8.5f;
+            float d = u * u + v * v;
+            if (d <= 1.0f) {
+                float shade = 0.80f + 0.20f * (1.0f - std::sqrt(d));
+                float tip = std::clamp((radial - 6.0f) / 14.0f, 0.0f, 1.0f);
+                int r = static_cast<int>((245 + 10 * tip) * shade);
+                int g = static_cast<int>((205 + 35 * tip) * shade);
+                int b = static_cast<int>((30 + 20 * tip) * shade);
+                if (std::abs(tang) < 0.6f && radial > 4.0f) {
+                    r = static_cast<int>(r * 0.90f);
+                    g = static_cast<int>(g * 0.90f);
+                    b = static_cast<int>(b * 0.90f);
+                }
+                if (dx < -3.0f && dy < -3.0f && radial > 6.0f) {
+                    r += 15; g += 15; b += 10;
+                }
+                c = px::rgb(r, g, b);
+            }
+            if (dist <= 4.2f) {
+                float t2 = dist / 4.2f;
+                c = px::mix(px::rgb(225, 195, 50), px::rgb(190, 155, 30), t2);
+                if (px::hash2(x, y) > 0.72f)
+                    c = px::rgb(150, 115, 25);
+            }
             t.set_pixel(x, y, c);
         }
     }

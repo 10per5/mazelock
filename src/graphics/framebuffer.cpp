@@ -194,7 +194,8 @@ bool Framebuffer::try_x11() {
     wa.override_redirect = True;
     wa.background_pixel = 0;
     wa.event_mask = ExposureMask | KeyPressMask | KeyReleaseMask |
-                    PointerMotionMask | ButtonPressMask | StructureNotifyMask;
+                    PointerMotionMask | ButtonPressMask | ButtonReleaseMask |
+                    StructureNotifyMask;
 
     Visual* visual = DefaultVisual(display_, screen);
     int depth = DefaultDepth(display_, screen);
@@ -455,10 +456,32 @@ bool Framebuffer::handle_events(InputManager& input) {
                 input.on_event(static_cast<KeySymbol>(ks), false);
                 break;
             }
-            case MotionNotify:
-            case ButtonPress:
-                input.on_pointer_activity();
+            case MotionNotify: {
+                float nx = width_ > 0 ? static_cast<float>(ev.xmotion.x) /
+                                            static_cast<float>(width_)
+                                      : 0.5f;
+                float ny = height_ > 0 ? static_cast<float>(ev.xmotion.y) /
+                                             static_cast<float>(height_)
+                                       : 0.5f;
+                input.on_pointer_motion(nx, ny);
                 break;
+            }
+            case ButtonPress:
+            case ButtonRelease: {
+                int btn = -1;
+                if (ev.xbutton.button == Button1) btn = 0;
+                else if (ev.xbutton.button == Button3) btn = 1;
+                else if (ev.xbutton.button == Button2) btn = 2;
+                float nx = width_ > 0 ? static_cast<float>(ev.xbutton.x) /
+                                            static_cast<float>(width_)
+                                      : 0.5f;
+                float ny = height_ > 0 ? static_cast<float>(ev.xbutton.y) /
+                                             static_cast<float>(height_)
+                                       : 0.5f;
+                input.on_pointer_button(nx, ny, btn,
+                                        ev.type == ButtonPress);
+                break;
+            }
             case Expose:
                 present();
                 break;

@@ -1,9 +1,15 @@
 #include "input_manager.hpp"
 
+#include "ui/game_keys.hpp"
+
+#include <algorithm>
+
 void InputManager::on_event(KeySymbol ks, bool press) {
     if (press) {
-        press_queue_.push_back(ks);
+        key_events_.push_back({ks, true});
         activity_ = true;
+    } else {
+        key_events_.push_back({ks, false});
     }
 
     switch (ks) {
@@ -12,6 +18,10 @@ void InputManager::on_event(KeySymbol ks, bool press) {
     case KEY_DOWN:     state_.down  = press; break;
     case KEY_LEFT:     state_.left  = press; break;
     case KEY_RIGHT:    state_.right = press; break;
+    case 'w': case 'W': state_.w = press; break;
+    case 'a': case 'A': state_.a = press; break;
+    case 's': case 'S': state_.s = press; break;
+    case 'd': case 'D': state_.d = press; break;
     case KEY_TAB:      state_.tab = press; break;
     case KEY_F12:
         if (press) state_.quit_requested = true;
@@ -44,6 +54,20 @@ void InputManager::on_event(KeySymbol ks, bool press) {
 
 void InputManager::on_pointer_activity() {
     activity_ = true;
+    pointer_activity_ = true;
+}
+
+void InputManager::on_pointer_motion(float nx, float ny) {
+    pointer_x_ = std::clamp(nx, 0.0f, 1.0f);
+    pointer_y_ = std::clamp(ny, 0.0f, 1.0f);
+    on_pointer_activity();
+}
+
+void InputManager::on_pointer_button(float nx, float ny, int button, bool press) {
+    pointer_x_ = std::clamp(nx, 0.0f, 1.0f);
+    pointer_y_ = std::clamp(ny, 0.0f, 1.0f);
+    pointer_events_.push_back({pointer_x_, pointer_y_, button, press});
+    if (press) on_pointer_activity();
 }
 
 const KeyState& InputManager::state() {
@@ -59,11 +83,18 @@ const KeyState& InputManager::state() {
     return state_;
 }
 
-KeySymbol InputManager::consume_press() {
-    if (press_queue_.empty()) return KEY_NONE;
-    KeySymbol r = press_queue_.front();
-    press_queue_.erase(press_queue_.begin());
-    return r;
+bool InputManager::consume_key_event(KeyEvent& out) {
+    if (key_events_.empty()) return false;
+    out = key_events_.front();
+    key_events_.erase(key_events_.begin());
+    return true;
+}
+
+bool InputManager::consume_pointer_event(PointerEvent& out) {
+    if (pointer_events_.empty()) return false;
+    out = pointer_events_.front();
+    pointer_events_.erase(pointer_events_.begin());
+    return true;
 }
 
 bool InputManager::consume_activity() {
@@ -72,9 +103,16 @@ bool InputManager::consume_activity() {
     return had_activity;
 }
 
+bool InputManager::consume_pointer_activity() {
+    bool had_activity = pointer_activity_;
+    pointer_activity_ = false;
+    return had_activity;
+}
+
 void InputManager::reset_state() {
     state_ = KeyState{};
-    press_queue_.clear();
+    key_events_.clear();
+    pointer_events_.clear();
     f11_combo_state_ = 0;
     f10_combo_state_ = 0;
 }

@@ -52,16 +52,20 @@ Omit `sudo` if `/usr/local/bin` is writable by your user, or install to
 
 `--usepng` can be combined with any backend.
 
+WASD movement is enabled by default alongside the arrow keys
+(`WASD_MOVEMENT=1`). To build without WASD, configure with
+`premake5 --no-wasd gmake2` (or pass `-DWASD_MOVEMENT=0` to the compiler).
+
 ## Display content / effects
 
-By default mazelock picks one random visual effect (`pipe`, `fish`, or
-`flower`) and runs it on **all** displays. Use `--effect <name>[,<target>]` to
-choose content; the flag is repeatable and later rules override earlier ones
-for the same target.
+By default mazelock picks one random visual content (`maze`, `pipe`, `fish`,
+or `flower`) and runs it on **all** displays. Use `--effect <name>[,<target>]`
+to choose content; the flag is repeatable and later rules override earlier
+ones for the same target.
 
 - Content names: `random`, `maze`, `pipe`, `fish`, `flower`, `none`
 - Targets: `all` (default), `both`, `primary`, `secondary`
-- `random` selects from `pipe`, `fish`, `flower`; `maze` is opt-in.
+- `random` selects from `maze`, `pipe`, `fish`, `flower`.
 
 ```sh
 mazelock                                  # random effect on all displays
@@ -72,9 +76,25 @@ mazelock --effect none,secondary          # black secondary displays
 ```
 
 The same syntax works in `config.txt` via `effect = <name>[,<target>]`
-(repeat the key for multiple rules). Any pointer or keyboard activity in the
-first 15 seconds still exits immediately; after that, the password overlay is
-shown on every display regardless of its content.
+(repeat the key for multiple rules). In the first 15 seconds, keys or pointer
+activity **not bound** by the active content dismiss it immediately; bound
+keys are delivered to the game/effect instead. After that window, unbound
+input goes through the password/lock flow on every display.
+
+### Interactive content
+
+- **maze**: arrow keys or WASD move/turn, `Tab` sprints, `F11` toggles
+  auto-walk, `F1` resets, `F10`/`F11` combos work as before.
+- **pipe** (snake): arrow keys or WASD steer the growing pipe tip; steering
+  into a wall or the pipe network crashes it and restarts from another free
+  spot.
+- **fish**: right-click drops food that nearby fish swim over to eat;
+  left-click selects a fish (or `Tab` cycles selection); arrow keys or WASD
+  swim the selected fish.
+- **flower**: left-click cuts down a flower (or prunes a vine strand, which
+  then regrows), bursting petals/leaves and letting fresh shoots surge up in
+  its place; arrow keys or WASD wake a little bug and hop it from bloom to
+  bloom.
 
 ## Guide
 
@@ -85,14 +105,21 @@ Hyprland, i3, xmonad, and other window managers / compositors.
 
 | Key                       | Action                             |
 | ------------------------- | ---------------------------------- |
-| Arrow keys                | Move / turn                        |
+| Arrow keys / WASD        | Move / turn / play                 |
 | Tab                       | Sprint (3x speed)                  |
 | Escape                    | Toggle lock screen                 |
 | F11 / Arrow Keys          | Toggle auto-walk (right-hand rule) |
 | F12 (`--debug` mode only) | Quit                               |
+| Mouse right-click (fish)  | Feed the fish                      |
+| Mouse left-click (fish)   | Select / deselect a fish           |
+| Arrow keys / WASD (fish)  | Swim the selected fish             |
+| Mouse left-click (flower) | Cut a flower / prune a vine strand |
+| Arrow keys / WASD (pipe)  | Steer the pipe snake               |
+| Arrow keys / WASD (flower)| Wake / hop the little garden bug   |
 
-Any keyboard or mouse activity within the first 15 seconds after the
-screensaver starts exits immediately without asking for a password.
+In the first 15 seconds after the screensaver starts, any key or pointer input
+that the active content does not bind exits immediately without asking for a
+password. Bound game controls still play normally.
 
 ## Dependencies
 

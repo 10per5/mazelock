@@ -26,6 +26,7 @@ public:
                    const TextureManager& texman);
 
     bool active() const { return !effects_.empty(); }
+    Effect* primary_effect() const { return primary_; }
     void update(float dt);
     void render_primary(Framebuffer& fb);
     void render_secondary(Framebuffer& fb);
