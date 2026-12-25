@@ -6,14 +6,16 @@ compositors.
 
 ## Quick behavior notes
 
-- By default mazelock shows one random effect (`pipe`, `fish`, or `flower`)
-  on all displays. Use repeatable `--effect <name>[,<target>]` rules to mix
+- By default mazelock shows one random content (`maze`, `pipe`, `fish`, or
+  `flower`) on all displays. Use repeatable `--effect <name>[,<target>]` rules to mix
   content, e.g. `--effect maze,primary --effect fish,secondary`; targets are
   `all` (default), `both`, `primary`, and `secondary`.
-- Any mouse or keyboard activity during the first **15 seconds** exits
-  mazelock immediately without asking for a password.
-- After that window, input switches the maze into lock/password mode, and the
-  password overlay is shown on every display.
+- In the first **15 seconds**, keys or pointer input not bound by the active
+  content exit mazelock immediately without asking for a password. Bound game
+  keys (for example arrow keys in the maze, fish, flower or pipe effects) are
+  delivered to that content instead.
+- After that window, unbound input switches the maze into lock/password mode,
+  and the password overlay is shown on every display.
 - Idle timeouts below use `300` seconds (5 minutes); change it to whatever you
   prefer.
 - If your session starts with a minimal `PATH`, use the absolute path to the
@@ -70,6 +72,6 @@ Run mazelock directly from a terminal in your graphical session:
 mazelock
 ```
 
-- Move the mouse or press a key within 15 seconds: it should exit without a
-  password prompt.
+- Move the mouse or press an unbound key within 15 seconds: it should exit
+  without a password prompt. In the maze, arrow keys should still play.
 - Wait past 15 seconds, press a key, then type the password and press Enter.

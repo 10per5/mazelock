@@ -27,6 +27,11 @@ newoption({
 	description = "Load textures from PNG files instead of procedural generation",
 })
 
+newoption({
+	trigger = "no-wasd",
+	description = "Disable WASD movement keys (arrow keys always stay enabled)",
+})
+
 -- Wayland is the default backend; X11 is opt-in.
 local backend = "wayland"
 if _OPTIONS["x11"] then
@@ -81,4 +86,9 @@ end
 if _OPTIONS["usepng"] then
 	defines({ "USEPNG" })
 	links({ "png" })
+end
+if _OPTIONS["no-wasd"] then
+	defines({ "WASD_MOVEMENT=0" })
+else
+	defines({ "WASD_MOVEMENT=1" })
 end

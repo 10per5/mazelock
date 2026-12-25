@@ -77,6 +77,10 @@ struct WaylandBackend::Impl {
     wl_keyboard* keyboard = nullptr;
     wl_pointer* pointer = nullptr;
 
+    wl_surface* pointer_focus = nullptr;
+    float pointer_nx = 0.5f;
+    float pointer_ny = 0.5f;
+
     xkb_context* xkb_ctx = nullptr;
     xkb_keymap* keymap = nullptr;
     xkb_state* state = nullptr;
@@ -404,32 +408,72 @@ void WaylandBackend::Impl::on_keyboard_modifiers(
                           mods_locked, 0, 0, group);
 }
 
-void WaylandBackend::Impl::on_pointer_enter(void* /*data*/, wl_pointer* /*pointer*/,
+void WaylandBackend::Impl::on_pointer_enter(void* data, wl_pointer* /*pointer*/,
                                             uint32_t /*serial*/,
-                                            wl_surface* /*surface*/,
-                                            wl_fixed_t /*sx*/,
-                                            wl_fixed_t /*sy*/) {
+                                            wl_surface* surface,
+                                            wl_fixed_t sx,
+                                            wl_fixed_t sy) {
+    auto* self = static_cast<Impl*>(data);
+    self->pointer_focus = surface;
+    if (self->main_window && surface == self->main_window->surface &&
+        self->main_window->width > 0 && self->main_window->height > 0) {
+        self->pointer_nx = std::clamp(
+            static_cast<float>(wl_fixed_to_double(sx)) /
+                static_cast<float>(self->main_window->width),
+            0.0f, 1.0f);
+        self->pointer_ny = std::clamp(
+            static_cast<float>(wl_fixed_to_double(sy)) /
+                static_cast<float>(self->main_window->height),
+            0.0f, 1.0f);
+    }
 }
 
-void WaylandBackend::Impl::on_pointer_leave(void* /*data*/, wl_pointer* /*pointer*/,
+void WaylandBackend::Impl::on_pointer_leave(void* data, wl_pointer* /*pointer*/,
                                             uint32_t /*serial*/,
                                             wl_surface* /*surface*/) {
+    auto* self = static_cast<Impl*>(data);
+    self->pointer_focus = nullptr;
 }
 
 void WaylandBackend::Impl::on_pointer_motion(void* data, wl_pointer* /*pointer*/,
-                                             uint32_t /*time*/, wl_fixed_t /*sx*/,
-                                             wl_fixed_t /*sy*/) {
+                                             uint32_t /*time*/, wl_fixed_t sx,
+                                             wl_fixed_t sy) {
     auto* self = static_cast<Impl*>(data);
-    if (self->input)
+    if (!self->input) return;
+    if (self->main_window &&
+        self->pointer_focus == self->main_window->surface &&
+        self->main_window->width > 0 && self->main_window->height > 0) {
+        self->pointer_nx = std::clamp(
+            static_cast<float>(wl_fixed_to_double(sx)) /
+                static_cast<float>(self->main_window->width),
+            0.0f, 1.0f);
+        self->pointer_ny = std::clamp(
+            static_cast<float>(wl_fixed_to_double(sy)) /
+                static_cast<float>(self->main_window->height),
+            0.0f, 1.0f);
+        self->input->on_pointer_motion(self->pointer_nx, self->pointer_ny);
+    } else {
         self->input->on_pointer_activity();
+    }
 }
 
 void WaylandBackend::Impl::on_pointer_button(void* data, wl_pointer* /*pointer*/,
                                              uint32_t /*serial*/, uint32_t /*time*/,
-                                             uint32_t /*button*/, uint32_t state) {
+                                             uint32_t button, uint32_t state) {
     auto* self = static_cast<Impl*>(data);
-    if (state == WL_POINTER_BUTTON_STATE_PRESSED && self->input)
+    if (!self->input) return;
+    bool press = state == WL_POINTER_BUTTON_STATE_PRESSED;
+    int btn = -1;
+    if (button == 0x110u) btn = 0;      // BTN_LEFT
+    else if (button == 0x111u) btn = 1; // BTN_RIGHT
+    else if (button == 0x112u) btn = 2; // BTN_MIDDLE
+    if (self->main_window &&
+        self->pointer_focus == self->main_window->surface) {
+        self->input->on_pointer_button(self->pointer_nx, self->pointer_ny,
+                                       btn, press);
+    } else if (press) {
         self->input->on_pointer_activity();
+    }
 }
 
 void WaylandBackend::Impl::on_pointer_axis(void* data, wl_pointer* /*pointer*/,
@@ -836,6 +880,7 @@ void WaylandBackend::Impl::cleanup() {
     }
 
     input = nullptr;
+    pointer_focus = nullptr;
     close_requested = false;
 }
 

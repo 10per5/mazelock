@@ -1,6 +1,7 @@
 #include "fish_aquarium.hpp"
 #include "color_wash.hpp"
 #include "pixel_art.hpp"
+#include "ui/game_keys.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -173,6 +174,131 @@ static void draw_sea_fan(uint32_t* buf, int w, int h, int cx, int base_y,
 // ---------------------------------------------------------------------------
 
 FishAquariumEffect::FishAquariumEffect() = default;
+
+bool FishAquariumEffect::handles_key(KeySymbol ks) const {
+    return gamekeys::is_movement_key(ks) || ks == KEY_TAB;
+}
+
+void FishAquariumEffect::on_key(KeySymbol ks, bool press) {
+    if (gamekeys::is_up(ks)) key_up_ = press;
+    else if (gamekeys::is_down(ks)) key_down_ = press;
+    else if (gamekeys::is_left(ks)) key_left_ = press;
+    else if (gamekeys::is_right(ks)) key_right_ = press;
+    else if (ks == KEY_TAB && press) select_next();
+}
+
+void FishAquariumEffect::on_pointer(float nx, float ny, int button,
+                                    bool press) {
+    if (!press) return;
+    float cx = std::clamp(nx, 0.0f, 1.0f) * static_cast<float>(RENDER_W);
+    float cy = std::clamp(ny, 0.0f, 1.0f) * static_cast<float>(RENDER_H);
+    if (button == 1) {
+        feed_at(cx, cy);
+    } else if (button == 0) {
+        select_at(cx, cy);
+    }
+}
+
+void FishAquariumEffect::feed_at(float cx, float cy) {
+    const uint32_t flake_cols[] = {
+        px::rgb(224, 176, 96), px::rgb(198, 128, 70),
+        px::rgb(164, 184, 84), px::rgb(224, 116, 74)};
+    float bx = std::clamp(cx, 10.0f, static_cast<float>(RENDER_W - 10));
+    float by = std::clamp(cy, 18.0f, 168.0f);
+    for (int i = 0; i < 5; ++i) {
+        Food fd;
+        fd.x = std::clamp(bx + rand_float(-7.0f, 7.0f), 6.0f,
+                          static_cast<float>(RENDER_W - 6));
+        fd.y = by + rand_float(-5.0f, 5.0f);
+        fd.vy = rand_float(4.0f, 9.0f);
+        fd.phase = rand_float(0.0f, TAU);
+        fd.life = rand_float(11.0f, 16.0f);
+        fd.size = rand_float(1.0f, 1.8f);
+        fd.color = flake_cols[rand_int(0, 3)];
+        food_.push_back(fd);
+    }
+}
+
+void FishAquariumEffect::select_at(float cx, float cy) {
+    int best = -1;
+    float best_d = 1e9f;
+    for (size_t i = 0; i < fish_.size(); ++i) {
+        const Fish& f = fish_[i];
+        float fy = f.base_y +
+                   std::sin(time_ * f.bob_freq + f.bob_phase) * f.bob_amp;
+        float rx = std::max(8.0f, f.len * 1.65f);
+        float ry = std::max(6.0f, f.height * 2.1f);
+        float dx = (cx - f.x) / rx;
+        float dy = (cy - fy) / ry;
+        float d = dx * dx + dy * dy;
+        if (d <= 1.0f && d < best_d) {
+            best_d = d;
+            best = static_cast<int>(i);
+        }
+    }
+    selected_fish_ = best;
+}
+
+void FishAquariumEffect::select_next() {
+    if (fish_.empty()) {
+        selected_fish_ = -1;
+        return;
+    }
+    int n = static_cast<int>(fish_.size());
+    selected_fish_ = (selected_fish_ < 0) ? 0 : (selected_fish_ + 1) % n;
+}
+
+void FishAquariumEffect::update_food(float dt) {
+    for (auto& fd : food_) {
+        if (fd.eaten) continue;
+        fd.phase += dt * 1.6f;
+        fd.y += fd.vy * dt;
+        fd.x += std::sin(time_ * 1.1f + fd.phase) * 2.5f * dt;
+        float floor = static_cast<float>(floor_y_at(static_cast<int>(fd.x)) - 2);
+        if (fd.y > floor) {
+            fd.y = floor;
+            fd.vy = 0.0f;
+        }
+        fd.life -= dt;
+    }
+    food_.erase(std::remove_if(food_.begin(), food_.end(),
+                               [](const Food& f) {
+                                   return f.eaten || f.life <= 0.0f;
+                               }),
+                food_.end());
+}
+
+void FishAquariumEffect::draw_food() {
+    uint32_t* buf = cache_.data();
+    for (const auto& fd : food_) {
+        float a = (fd.life < 2.0f) ? fd.life / 2.0f : 1.0f;
+        float bob = std::sin(time_ * 1.8f + fd.phase) * 0.35f;
+        px::circle(buf, RENDER_W, RENDER_H, fd.x, fd.y + bob, fd.size + 0.45f,
+                   px::shade(fd.color, 0.5f), a * 0.75f);
+        px::circle(buf, RENDER_W, RENDER_H, fd.x, fd.y + bob, fd.size, fd.color,
+                   a);
+        px::circle(buf, RENDER_W, RENDER_H, fd.x - fd.size * 0.3f,
+                   fd.y + bob - fd.size * 0.3f, fd.size * 0.42f,
+                   px::rgb(255, 242, 208), a * 0.8f);
+    }
+}
+
+void FishAquariumEffect::draw_selection_marker(const Fish& f) {
+    uint32_t* buf = cache_.data();
+    float fy = f.base_y + std::sin(time_ * f.bob_freq + f.bob_phase) * f.bob_amp;
+    float rx = std::max(12.0f, f.len * 1.65f + 4.0f);
+    float ry = std::max(10.0f, f.height * 2.05f + 3.0f);
+    for (int k = 0; k < 24; k += 2) {
+        float a = static_cast<float>(k) * (TAU / 24.0f) + time_ * 0.7f;
+        px::circle(buf, RENDER_W, RENDER_H, f.x + std::cos(a) * rx,
+                   fy + std::sin(a) * ry, 1.25f, px::rgb(255, 242, 156), 0.98f);
+    }
+    // Small pointer above the fish.
+    float tip_y = fy - ry - 5.0f - std::sin(time_ * 4.0f) * 1.0f;
+    px::triangle(buf, RENDER_W, RENDER_H, f.x - 3.4f, tip_y - 3.6f,
+                 f.x + 3.4f, tip_y - 3.6f, f.x, tip_y + 1.6f,
+                 px::rgb(255, 242, 166), 0.98f);
+}
 
 void FishAquariumEffect::init_scene() {
     cache_.assign(static_cast<size_t>(RENDER_W) * RENDER_H, 0xFF04223A);
@@ -457,12 +583,63 @@ void FishAquariumEffect::respawn_bubble(Bubble& b) {
 }
 
 void FishAquariumEffect::update_entities(float dt) {
-    for (auto& f : fish_) {
-        f.x += f.speed * dt;
-        if (f.speed > 0.0f && f.x > RENDER_W + f.len * 2.0f + 4.0f)
-            respawn_fish(f, /*at_edge=*/true);
-        else if (f.speed < 0.0f && f.x < -f.len * 2.0f - 4.0f)
-            respawn_fish(f, /*at_edge=*/true);
+    for (size_t fi = 0; fi < fish_.size(); ++fi) {
+        Fish& f = fish_[fi];
+        bool selected = (static_cast<int>(fi) == selected_fish_);
+        if (selected) {
+            float vx = (key_right_ ? 1.0f : 0.0f) - (key_left_ ? 1.0f : 0.0f);
+            float vy = (key_down_ ? 1.0f : 0.0f) - (key_up_ ? 1.0f : 0.0f);
+            if (vx != 0.0f) {
+                f.speed = vx > 0.0f ? std::max(std::abs(f.speed), 46.0f)
+                                    : -std::max(std::abs(f.speed), 46.0f);
+                f.x += vx * 64.0f * dt;
+            } else {
+                f.x += f.speed * 0.22f * dt;
+            }
+            if (vy != 0.0f) f.base_y += vy * 46.0f * dt;
+            f.x = std::clamp(f.x, 16.0f, static_cast<float>(RENDER_W - 16));
+            f.base_y = std::clamp(f.base_y, 26.0f, 158.0f);
+            for (auto& fd : food_) {
+                if (!fd.eaten && std::abs(fd.x - f.x) < f.len * 0.9f &&
+                    std::abs(fd.y - f.base_y) < f.height * 1.2f)
+                    fd.eaten = true;
+            }
+        } else {
+            if (!food_.empty()) {
+                int target = -1;
+                float best = 110.0f * 110.0f;
+                for (size_t j = 0; j < food_.size(); ++j) {
+                    if (food_[j].eaten) continue;
+                    float dx = food_[j].x - f.x;
+                    float dy = food_[j].y - f.base_y;
+                    float d2 = dx * dx + dy * dy;
+                    if (d2 < best) {
+                        best = d2;
+                        target = static_cast<int>(j);
+                    }
+                }
+                if (target >= 0) {
+                    Food& fd = food_[static_cast<size_t>(target)];
+                    float dx = fd.x - f.x;
+                    float dy = fd.y - f.base_y;
+                    if (std::abs(dx) > f.len * 0.35f) {
+                        float want = dx > 0.0f ? 1.0f : -1.0f;
+                        if ((f.speed > 0.0f) != (want > 0.0f))
+                            f.speed = -f.speed * 1.12f;
+                    }
+                    f.base_y += std::clamp(dy, -1.0f, 1.0f) * 42.0f * dt;
+                    f.base_y = std::clamp(f.base_y, 24.0f, 160.0f);
+                    if (std::abs(dx) < f.len * 0.75f &&
+                        std::abs(dy) < f.height * 1.15f)
+                        fd.eaten = true;
+                }
+            }
+            f.x += f.speed * dt;
+            if (f.speed > 0.0f && f.x > RENDER_W + f.len * 2.0f + 4.0f)
+                respawn_fish(f, /*at_edge=*/true);
+            else if (f.speed < 0.0f && f.x < -f.len * 2.0f - 4.0f)
+                respawn_fish(f, /*at_edge=*/true);
+        }
     }
 
     for (auto& s : shrimp_) {
@@ -508,6 +685,7 @@ void FishAquariumEffect::update(float dt) {
         init_scene();
 
     time_ += dt;
+    update_food(dt);
     std::copy(bg_.begin(), bg_.end(), cache_.begin());
     draw_water_rays();
     update_entities(dt);
@@ -522,6 +700,10 @@ void FishAquariumEffect::update(float dt) {
         draw_jellyfish(j);
     for (const auto& f : fish_)
         draw_fish(f);
+    draw_food();
+    if (selected_fish_ >= 0 &&
+        selected_fish_ < static_cast<int>(fish_.size()))
+        draw_selection_marker(fish_[static_cast<size_t>(selected_fish_)]);
     for (const auto& s : shrimp_)
         draw_shrimp(s);
     for (const auto& c : crabs_)
@@ -556,9 +738,9 @@ void FishAquariumEffect::draw_water_rays() {
             int x0 = std::max(0, static_cast<int>(cx - half_w));
             int x1 = std::min(RENDER_W - 1, static_cast<int>(cx + half_w));
             float alpha = 0.045f * (1.0f - static_cast<float>(y) / RENDER_H * 0.5f);
+            const uint32_t ray_color = px::rgb(190, 235, 255);
             for (int x = x0; x <= x1; ++x)
-                px::blend(buf, RENDER_W, RENDER_H, x, y, px::rgb(190, 235, 255),
-                          alpha);
+                px::blend(buf, RENDER_W, RENDER_H, x, y, ray_color, alpha);
         }
     }
 }
@@ -702,7 +884,9 @@ void FishAquariumEffect::draw_fish(const Fish& f) {
                      cx + dir * len * 0.25f, cy + h * 0.75f, f.fin, 0.9f);
     }
 
-    // Body.
+    // Body. Profile, highlight and solid-pattern values only depend on u, so
+    // precompute them once per column instead of running pow()/exp() inside
+    // the per-pixel loop; row-dependent colours are mixed once per row.
     int bx0 = static_cast<int>(std::floor(cx - len * 1.1f));
     int bx1 = static_cast<int>(std::ceil(cx + len * 1.1f));
     int by0 = static_cast<int>(std::floor(cy - h * 1.3f));
@@ -711,83 +895,122 @@ void FishAquariumEffect::draw_fish(const Fish& f) {
     by0 = std::max(0, by0);
     bx1 = std::min(RENDER_W - 1, bx1);
     by1 = std::min(RENDER_H - 1, by1);
-    for (int py = by0; py <= by1; ++py) {
-        for (int px_ = bx0; px_ <= bx1; ++px_) {
+    const int bwidth = bx1 - bx0 + 1;
+    if (bwidth > 0 && by0 <= by1) {
+        static constexpr int MAX_BODY_W = 64;
+        float u_col[MAX_BODY_W];
+        float prof_col[MAX_BODY_W];
+        float spec_x_col[MAX_BODY_W];
+        uint32_t solid_col[MAX_BODY_W];
+        const int ncols = std::min(bwidth, MAX_BODY_W);
+        for (int ci = 0; ci < ncols; ++ci) {
+            int px_ = bx0 + ci;
             float u = (px_ + 0.5f - cx) * dir / len;
-            float v = (py + 0.5f - cy) / h;
-            if (u < -1.05f || u > 1.05f) continue;
+            u_col[ci] = u;
             float profile = 0.0f;
-            switch (f.kind) {
-                case FishKind::Angelfish:
-                    profile = std::pow(std::max(0.0f, 1.0f - std::abs(u)), 0.55f);
-                    break;
-                case FishKind::Puffer:
-                    profile = std::sqrt(std::max(0.0f, 1.0f - u * u));
-                    break;
-                case FishKind::Guppy:
-                    profile = std::pow(std::max(0.0f, 1.0f - u * u), 0.55f) * 0.85f;
-                    break;
-                default:
-                    profile = std::pow(std::max(0.0f, 1.0f - u * u), 0.55f);
-                    break;
+            if (u >= -1.05f && u <= 1.05f) {
+                float uu = std::clamp(u, -1.0f, 1.0f);
+                switch (f.kind) {
+                    case FishKind::Angelfish:
+                        profile = std::pow(std::max(0.0f, 1.0f - std::abs(uu)),
+                                           0.55f);
+                        break;
+                    case FishKind::Puffer:
+                        profile = std::sqrt(std::max(0.0f, 1.0f - uu * uu));
+                        break;
+                    case FishKind::Guppy:
+                        profile = std::pow(std::max(0.0f, 1.0f - uu * uu),
+                                           0.55f) * 0.85f;
+                        break;
+                    default:
+                        profile = std::pow(std::max(0.0f, 1.0f - uu * uu),
+                                           0.55f);
+                        break;
+                }
             }
-            if (profile <= 0.0f) continue;
-            float d = std::abs(v) / profile;
-            if (d > 1.0f) continue;
-            float cov = std::clamp((1.0f - d) * h * profile + 0.5f, 0.0f, 1.0f);
+            prof_col[ci] = profile;
+            float du = u - 0.15f;
+            spec_x_col[ci] = std::exp(-(du * du * 8.0f));
 
+            uint32_t solid = 0;
+            if (f.kind == FishKind::Clown) {
+                const float stripes[3] = {-0.30f, 0.18f, 0.62f};
+                for (float s : stripes) {
+                    float dd = std::abs(u - s);
+                    if (dd < 0.085f) solid = f.accent;
+                    else if (dd < 0.125f) solid = px::rgb(30, 25, 25);
+                }
+            } else if (f.kind == FishKind::Angelfish) {
+                const float stripes[3] = {-0.45f, 0.0f, 0.45f};
+                for (float s : stripes)
+                    if (std::abs(u - s) < 0.10f) solid = f.accent;
+            }
+            solid_col[ci] = solid;
+        }
+
+        const uint32_t tang_dark = px::rgb(20, 40, 100);
+        for (int py = by0; py <= by1; ++py) {
+            float v = (py + 0.5f - cy) / h;
+            float vt = std::clamp(v * 0.5f + 0.5f, 0.0f, 1.0f);
             float shade = 0.80f + 0.28f * (v * 0.5f + 0.5f);
-            float spec = std::exp(-((u - 0.15f) * (u - 0.15f) * 8.0f +
-                                    (v + 0.45f) * (v + 0.45f) * 12.0f)) *
-                         0.35f;
-            uint32_t pat = px::mix(f.body, f.belly,
-                                   std::clamp(v * 0.5f + 0.5f, 0.0f, 1.0f) * 0.55f);
+            uint32_t row_base = px::mix(f.body, f.belly, vt * 0.55f);
+            float dv = v + 0.45f;
+            float spec_y = std::exp(-(dv * dv * 12.0f));
+            uint32_t guppy_spot_row = px::mix(row_base, f.accent, 0.5f);
+            bool puffer_edge = f.kind == FishKind::Puffer && std::abs(v) > 0.75f;
+            uint32_t puffer_edge_base =
+                puffer_edge ? px::mix(row_base, f.belly, 0.5f) : row_base;
+            uint32_t puffer_edge_accent =
+                puffer_edge ? px::mix(f.accent, f.belly, 0.5f) : f.accent;
 
-            switch (f.kind) {
-                case FishKind::Clown: {
-                    const float stripes[3] = {-0.30f, 0.18f, 0.62f};
-                    for (float s : stripes) {
-                        float dd = std::abs(u - s);
-                        if (dd < 0.085f) pat = f.accent;
-                        else if (dd < 0.125f) pat = px::rgb(30, 25, 25);
+            for (int ci = 0; ci < ncols; ++ci) {
+                float profile = prof_col[ci];
+                if (profile <= 0.0f) continue;
+                float d = std::abs(v) / profile;
+                if (d > 1.0f) continue;
+                int px_ = bx0 + ci;
+                float cov = std::clamp((1.0f - d) * h * profile + 0.5f, 0.0f, 1.0f);
+                float spec = spec_x_col[ci] * spec_y * 0.35f;
+                float u = u_col[ci];
+
+                uint32_t pat = solid_col[ci] ? solid_col[ci] : row_base;
+                switch (f.kind) {
+                    case FishKind::Tang:
+                        if (std::abs(u - 0.05f) < 0.08f && v < 0.2f)
+                            pat = px::rgb(25, 35, 80);
+                        if (u > 0.75f)
+                            pat = px::mix(pat, tang_dark, 0.5f);
+                        break;
+                    case FishKind::Guppy:
+                        if (u < -0.35f)
+                            pat = f.accent;
+                        else if (px::hash2(px_, py) > 0.82f)
+                            pat = guppy_spot_row;
+                        break;
+                    case FishKind::Puffer: {
+                        bool spot = px::hash2(px_ / 2, py / 2) > 0.72f;
+                        if (puffer_edge)
+                            pat = spot ? puffer_edge_accent : puffer_edge_base;
+                        else if (spot)
+                            pat = f.accent;
+                        break;
                     }
-                    break;
+                    default:
+                        break;
                 }
-                case FishKind::Tang:
-                    if (std::abs(u - 0.05f) < 0.08f && v < 0.2f)
-                        pat = px::rgb(25, 35, 80);
-                    if (u > 0.75f)
-                        pat = px::mix(pat, px::rgb(20, 40, 100), 0.5f);
-                    break;
-                case FishKind::Angelfish: {
-                    const float stripes[3] = {-0.45f, 0.0f, 0.45f};
-                    for (float s : stripes)
-                        if (std::abs(u - s) < 0.10f) pat = f.accent;
-                    break;
-                }
-                case FishKind::Guppy:
-                    if (u < -0.35f) pat = f.accent;
-                    if (px::hash2(px_, py) > 0.82f)
-                        pat = px::mix(pat, f.accent, 0.5f);
-                    break;
-                case FishKind::Puffer:
-                    if (px::hash2(px_ / 2, py / 2) > 0.72f) pat = f.accent;
-                    if (std::abs(v) > 0.75f)
-                        pat = px::mix(pat, f.belly, 0.5f);
-                    break;
-            }
 
-            int r, g, b;
-            px::unpack(pat, r, g, b);
-            r = static_cast<int>(r * shade + 255.0f * spec);
-            g = static_cast<int>(g * shade + 255.0f * spec);
-            b = static_cast<int>(b * shade + 255.0f * spec);
-            if (d > 0.88f) {
-                r = static_cast<int>(r * 0.75f);
-                g = static_cast<int>(g * 0.75f);
-                b = static_cast<int>(b * 0.75f);
+                int r, g, b;
+                px::unpack(pat, r, g, b);
+                r = static_cast<int>(r * shade + 255.0f * spec);
+                g = static_cast<int>(g * shade + 255.0f * spec);
+                b = static_cast<int>(b * shade + 255.0f * spec);
+                if (d > 0.88f) {
+                    r = static_cast<int>(r * 0.75f);
+                    g = static_cast<int>(g * 0.75f);
+                    b = static_cast<int>(b * 0.75f);
+                }
+                px::blend(buf, RENDER_W, RENDER_H, px_, py, px::rgb(r, g, b), cov);
             }
-            px::blend(buf, RENDER_W, RENDER_H, px_, py, px::rgb(r, g, b), cov);
         }
     }
 

@@ -17,6 +17,11 @@ public:
     void render(uint32_t* buffer, int width, int height) override;
     const char* name() const override { return "Fish Aquarium"; }
 
+    bool handles_key(KeySymbol ks) const override;
+    void on_key(KeySymbol ks, bool press) override;
+    bool wants_pointer() const override { return true; }
+    void on_pointer(float nx, float ny, int button, bool press) override;
+
 private:
     enum class FishKind : uint8_t { Clown, Tang, Angelfish, Guppy, Puffer };
 
@@ -111,6 +116,17 @@ private:
         int radius = 1;
     };
 
+    struct Food {
+        float x = 0.0f;
+        float y = 0.0f;
+        float vy = 0.0f;
+        float phase = 0.0f;
+        float life = 12.0f;
+        float size = 1.2f;
+        uint32_t color = 0;
+        bool eaten = false;
+    };
+
     void init_scene();
     void build_background();
     void respawn_fish(Fish& f, bool at_edge);
@@ -127,6 +143,12 @@ private:
     void draw_crab(const Crab& c);
     void draw_seahorse(const Seahorse& s);
     void draw_bubble(const Bubble& b);
+    void draw_food();
+    void update_food(float dt);
+    void feed_at(float cx, float cy);
+    void select_at(float cx, float cy);
+    void select_next();
+    void draw_selection_marker(const Fish& f);
     void draw_foreground_grass();
 
     static constexpr int RENDER_W = 384;
@@ -144,6 +166,13 @@ private:
     std::vector<SeaGrass> seagrass_;
     std::vector<Anemone> anemones_;
     std::vector<Bubble> bubbles_;
+    std::vector<Food> food_;
+
+    int selected_fish_ = -1;
+    bool key_up_ = false;
+    bool key_down_ = false;
+    bool key_left_ = false;
+    bool key_right_ = false;
 
     float time_ = 0.0f;
     bool initialized_ = false;

@@ -14,6 +14,9 @@ public:
     void render(uint32_t* buffer, int width, int height) override;
     const char* name() const override { return "3D Pipes"; }
 
+    bool handles_key(KeySymbol ks) const override;
+    void on_key(KeySymbol ks, bool press) override;
+
     void resize(int width, int height);
 
 private:
@@ -36,6 +39,7 @@ private:
 
     void grow();
     void seed_chain();
+    bool respawn_tip();
     void redraw_cell(int gx, int gy);
     bool occupied(int gx, int gy, Dir d) const;
     void clear_undraw_trail();
@@ -68,6 +72,12 @@ private:
 
     float timer_ = 0.0f;
     float interval_ = 0.05f;
+
+    // Player steering: arrow keys aim the growing pipe tip; steering into a
+    // wall, a filled cell, or back into itself crashes and respawns a fresh
+    // tip elsewhere.
+    bool steering_ = false;
+    Dir steer_dir_ = Dir::E;
 
     static constexpr int RENDER_W = 320;
     static constexpr int RENDER_H = 200;

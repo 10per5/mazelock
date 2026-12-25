@@ -14,7 +14,9 @@
 #include "algorithm/maze.hpp"
 #include "graphics/raycaster.hpp"
 #include "security/password_overlay.hpp"
+#include "ui/game_keys.hpp"
 #include "ui/heart_display.hpp"
+#include "ui/key_symbol.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -100,6 +102,20 @@ Content content_from_name(const std::string& name) {
     return Content::effect;
 }
 
+bool maze_handles_key(KeySymbol ks) {
+    if (gamekeys::is_movement_key(ks)) return true;
+    switch (ks) {
+    case KEY_TAB:
+    case KEY_F1:
+    case KEY_F10:
+    case KEY_F11:
+    case KEY_F12:
+        return true;
+    default:
+        return false;
+    }
+}
+
 } // namespace
 
 World::World(Config& cfg, int argc, char* argv[])
@@ -183,51 +199,90 @@ void World::run() {
         // ---- Event polling ----
         if (!fb_->handle_events(input_mgr_)) break;
 
-        // ---- Early non-password exit ----
-        // Any keyboard or pointer activity shortly after the screensaver
-        // starts dismisses it immediately without asking for a password.
+        // ---- Input routing / early exit ----
+        // Keys/pointer bound by the current content belong to its game.
+        // Unbound input dismisses the screensaver during the first 15 seconds
+        // without asking for a password; after that it goes through the normal
+        // lock/password flow.
+        Effect* primary_fx = (primary_content == Content::effect)
+                                 ? fx_mgr_.primary_effect()
+                                 : nullptr;
+        const float elapsed = std::chrono::duration<float>(
+            std::chrono::steady_clock::now() - screensaver_start).count();
+        constexpr float EARLY_EXIT_WINDOW = 15.0f;
+        const bool early_window = elapsed < EARLY_EXIT_WINDOW;
+        bool early_exit = false;
+
         {
-            constexpr float EARLY_EXIT_WINDOW = 15.0f;
-            bool active = input_mgr_.consume_activity();
-            float elapsed = std::chrono::duration<float>(
-                std::chrono::steady_clock::now() - screensaver_start).count();
-            if (active && elapsed < EARLY_EXIT_WINDOW) {
-                g_logger->debug("[WORLD] early exit after %.2fs due to input activity", elapsed);
-                running = false;
-                break;
+            bool content_uses_pointer =
+                state_machine_.state() != GameStateMachine::State::LOCKED &&
+                primary_fx && primary_fx->wants_pointer();
+            bool pointer_activity = input_mgr_.consume_pointer_activity();
+            PointerEvent pev;
+            while (input_mgr_.consume_pointer_event(pev)) {
+                if (content_uses_pointer && pev.button >= 0)
+                    primary_fx->on_pointer(pev.x, pev.y, pev.button, pev.press);
             }
+            if (!content_uses_pointer && pointer_activity && early_window)
+                early_exit = true;
         }
 
-        // ---- Key queue processing ----
-        {
-            KeySymbol press_ks;
-            while ((press_ks = input_mgr_.consume_press()) != KEY_NONE) {
+        if (!early_exit) {
+            KeyEvent kev;
+            while (input_mgr_.consume_key_event(kev)) {
+                bool locked_state =
+                    state_machine_.state() == GameStateMachine::State::LOCKED;
+                bool handled_effect = false;
+                if (!locked_state && primary_content == Content::effect &&
+                    primary_fx && primary_fx->handles_key(kev.key)) {
+                    handled_effect = true;
+                    primary_fx->on_key(kev.key, kev.press);
+                }
+                bool handled_maze = !locked_state &&
+                                    primary_content == Content::maze &&
+                                    maze_handles_key(kev.key);
+                if (!kev.press) continue;
+                if (handled_effect || handled_maze) continue;
+
+                if (early_window) {
+                    early_exit = true;
+                    break;
+                }
+
                 auto st = state_machine_.state();
                 if (st == GameStateMachine::State::RUNNING &&
-                    ((press_ks >= KEY_SPACE && press_ks <= KEY_ASCII_TILDE) || press_ks == KEY_ESCAPE)) {
+                    ((kev.key >= KEY_SPACE && kev.key <= KEY_ASCII_TILDE) ||
+                     kev.key == KEY_ESCAPE)) {
                     if (cfg_.no_password()) {
-                        running = false;
+                        early_exit = true;
                         break;
                     }
                     state_machine_.lock();
                     lock_escape_cooldown_ = 30; // ~500ms at 60fps
                     pw_overlay_->activate();
-                    if (press_ks != KEY_ESCAPE)
-                        pw_overlay_->handle_key(press_ks);
+                    if (kev.key != KEY_ESCAPE)
+                        pw_overlay_->handle_key(kev.key);
                     player_->enable_autowalk();
                     idle_start = now;
                 } else if (st == GameStateMachine::State::LOCKED) {
                     // Debounce Escape via frame cooldown — key repeat
                     // fires ~30ms apart, so ignore for ~500ms
-                    if (press_ks != KEY_ESCAPE || lock_escape_cooldown_ <= 0)
-                        pw_overlay_->handle_key(press_ks);
+                    if (kev.key != KEY_ESCAPE || lock_escape_cooldown_ <= 0)
+                        pw_overlay_->handle_key(kev.key);
                     idle_start = now;
                 }
             }
         }
+        if (early_exit) {
+            g_logger->debug("[WORLD] early exit after %.2fs due to unbound input",
+                            elapsed);
+            running = false;
+            break;
+        }
 
         // ---- F10/F11 combo handling ----
-        if (state_machine_.state() != GameStateMachine::State::LOCKED) {
+        if (state_machine_.state() != GameStateMachine::State::LOCKED &&
+            primary_content == Content::maze) {
             const auto& keys = input_mgr_.state();
 
             if (keys.f10_combo >= 3) {
@@ -252,7 +307,7 @@ void World::run() {
         }
 
         // ---- F1 — reset to start ----
-        {
+        if (primary_content == Content::maze) {
             const auto& keys = input_mgr_.state();
             static bool f1_edge = false;
             if (keys.f1_pressed && !f1_edge) {
@@ -306,11 +361,17 @@ void World::run() {
             static bool prev_up = false, prev_down = false;
             static bool prev_left = false, prev_right = false;
 
-            if (state_machine_.state() != GameStateMachine::State::LOCKED) {
-                bool edge_up    = keys.up    && !prev_up;
-                bool edge_down  = keys.down  && !prev_down;
-                bool edge_left  = keys.left  && !prev_left;
-                bool edge_right = keys.right && !prev_right;
+            if (state_machine_.state() != GameStateMachine::State::LOCKED &&
+                primary_content == Content::maze) {
+                bool k_up    = keys.up    || (gamekeys::wasd_enabled() && keys.w);
+                bool k_down  = keys.down  || (gamekeys::wasd_enabled() && keys.s);
+                bool k_left  = keys.left  || (gamekeys::wasd_enabled() && keys.a);
+                bool k_right = keys.right || (gamekeys::wasd_enabled() && keys.d);
+
+                bool edge_up    = k_up    && !prev_up;
+                bool edge_down  = k_down  && !prev_down;
+                bool edge_left  = k_left  && !prev_left;
+                bool edge_right = k_right && !prev_right;
 
                 if (edge_up)    player_->move_forward();
                 if (edge_down)  player_->move_back();
@@ -318,19 +379,23 @@ void World::run() {
                 if (edge_right) player_->turn_right();
 
                 int held = 0;
-                if (keys.up)        held = 1;
-                else if (keys.down) held = 2;
-                else if (keys.left) held = 3;
-                else if (keys.right)held = 4;
+                if (k_up)        held = 1;
+                else if (k_down) held = 2;
+                else if (k_left) held = 3;
+                else if (k_right)held = 4;
                 player_->set_held_dir(held);
 
                 player_->set_speed_mult(keys.tab ? 3.0f : 1.0f);
+                prev_up = k_up;
+                prev_down = k_down;
+                prev_left = k_left;
+                prev_right = k_right;
+            } else {
+                prev_up = false;
+                prev_down = false;
+                prev_left = false;
+                prev_right = false;
             }
-
-            prev_up    = keys.up;
-            prev_down  = keys.down;
-            prev_left  = keys.left;
-            prev_right = keys.right;
         }
 
         // ---- Game state / simulation update ----

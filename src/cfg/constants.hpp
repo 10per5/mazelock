@@ -17,6 +17,7 @@ inline constexpr std::string_view EFFECT_NONE   = "none";
 inline constexpr std::string_view DEFAULT_EFFECT = EFFECT_RANDOM;
 
 inline constexpr std::array RANDOM_EFFECTS = {
+    EFFECT_MAZE,
     EFFECT_PIPE,
     EFFECT_FISH,
     EFFECT_FLOWER,

@@ -1,5 +1,6 @@
 #include "pipe_effect.hpp"
 #include "pixel_art.hpp"
+#include "ui/game_keys.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -36,6 +37,46 @@ PipeEffect::PipeEffect() {
     tip_gx_ = 0;
     tip_gy_ = 0;
     tip_dir_ = static_cast<Dir>(rand_int(0, 3));
+}
+
+bool PipeEffect::handles_key(KeySymbol ks) const {
+    return gamekeys::is_movement_key(ks);
+}
+
+void PipeEffect::on_key(KeySymbol ks, bool press) {
+    if (!press || phase_ != DRAW) return;
+    Dir d = Dir::E;
+    if (gamekeys::is_up(ks)) d = Dir::N;
+    else if (gamekeys::is_down(ks)) d = Dir::S;
+    else if (gamekeys::is_left(ks)) d = Dir::W;
+    else if (gamekeys::is_right(ks)) d = Dir::E;
+    else return;
+    steering_ = true;
+    steer_dir_ = d;
+}
+
+bool PipeEffect::respawn_tip() {
+    for (int attempt = 0; attempt < 200; ++attempt) {
+        int gx = rand_int(1, std::max(1, grid_w_ - 2));
+        int gy = rand_int(1, std::max(1, grid_h_ - 2));
+        Dir d = static_cast<Dir>(rand_int(0, 3));
+        int nx = gx + grid_x(d);
+        int ny = gy + grid_y(d);
+        if (nx < 0 || nx >= grid_w_ || ny < 0 || ny >= grid_h_) continue;
+        if (occupied(nx, ny, d) || occupied(nx, ny, opposite(d))) continue;
+        int idx = gy * grid_w_ + gx;
+        if (occ_[idx] != 0) continue;
+        current_color_ = PALETTE[rand_int(0, 7)];
+        occ_[idx] |= static_cast<uint8_t>(bit(d));
+        cell_color_[idx] = current_color_;
+        segments_.push_back({gx, gy, d, current_color_});
+        redraw_cell(gx, gy);
+        tip_gx_ = gx;
+        tip_gy_ = gy;
+        tip_dir_ = d;
+        return true;
+    }
+    return false;
 }
 
 void PipeEffect::build_background() {
@@ -287,25 +328,45 @@ void PipeEffect::grow() {
         return;
 
     // === DRAW phase ===
-    int nx = tip_gx_ + grid_x(tip_dir_);
-    int ny = tip_gy_ + grid_y(tip_dir_);
+    Dir move_dir = steering_ ? steer_dir_ : tip_dir_;
+    int nx = tip_gx_ + grid_x(move_dir);
+    int ny = tip_gy_ + grid_y(move_dir);
 
-    if (!occupied(nx, ny, tip_dir_) &&
-        !occupied(nx, ny, opposite(tip_dir_))) {
+    bool can_move = nx >= 0 && nx < grid_w_ && ny >= 0 && ny < grid_h_ &&
+                    !occupied(nx, ny, move_dir) &&
+                    !occupied(nx, ny, opposite(move_dir));
+
+    if (can_move) {
         // Connect the source cell too — this is what makes corners join up
         // instead of leaving a gap between two half-tubes.
         int sidx = tip_gy_ * grid_w_ + tip_gx_;
-        occ_[sidx] |= static_cast<uint8_t>(bit(tip_dir_));
+        occ_[sidx] |= static_cast<uint8_t>(bit(move_dir));
 
         int nidx = ny * grid_w_ + nx;
-        occ_[nidx] |= static_cast<uint8_t>(bit(tip_dir_) | bit(opposite(tip_dir_)));
+        occ_[nidx] |= static_cast<uint8_t>(bit(move_dir) |
+                                           bit(opposite(move_dir)));
         cell_color_[nidx] = current_color_;
-        segments_.push_back({nx, ny, tip_dir_, current_color_});
+        segments_.push_back({nx, ny, move_dir, current_color_});
 
         redraw_cell(tip_gx_, tip_gy_);
         redraw_cell(nx, ny);
         tip_gx_ = nx;
         tip_gy_ = ny;
+        tip_dir_ = move_dir;
+        return;
+    }
+
+    if (steering_) {
+        // Player crashed into a wall/occupied cell: restart the snake at
+        // another free spot and hand control back to the automatic growth
+        // until the arrows are used again.
+        steering_ = false;
+        if (respawn_tip()) return;
+        phase_ = UNDRAW;
+        erased_count_ = 0;
+        std::fill(erased_.begin(), erased_.end(), 0);
+        std::fill(undraw_mask_.begin(), undraw_mask_.end(), 0);
+        undraw_segments_.clear();
         return;
     }
 
@@ -326,10 +387,11 @@ void PipeEffect::grow() {
     }
 
     for (int attempt = 0; attempt < 100; ++attempt) {
-        int gx = rand_int(1, grid_w_ - 2);
-        int gy = rand_int(1, grid_h_ - 2);
+        int gx = rand_int(1, std::max(1, grid_w_ - 2));
+        int gy = rand_int(1, std::max(1, grid_h_ - 2));
         Dir d = static_cast<Dir>(rand_int(0, 3));
-        if (!occupied(gx, gy, d) && !occupied(gx, gy, opposite(d))) {
+        if (!occupied(gx, gy, d) && !occupied(gx, gy, opposite(d)) &&
+            occ_[gy * grid_w_ + gx] == 0) {
             current_color_ = PALETTE[rand_int(0, 7)];
             int idx = gy * grid_w_ + gx;
             occ_[idx] |= static_cast<uint8_t>(bit(d));
@@ -366,13 +428,14 @@ void PipeEffect::update(float dt) {
     }
 
     timer_ += dt;
+    float step_interval = steering_ ? std::max(interval_, 0.085f) : interval_;
     int steps = 0;
-    while (timer_ >= interval_ && steps < 8) {
-        timer_ -= interval_;
+    while (timer_ >= step_interval && steps < 8) {
+        timer_ -= step_interval;
         grow();
         ++steps;
     }
-    if (timer_ >= interval_)
+    if (timer_ >= step_interval)
         timer_ = 0.0f;
 }
 
