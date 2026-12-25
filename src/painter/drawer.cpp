@@ -1,18 +1,18 @@
 #include "drawer.hpp"
-#include "graphics/framebuffer.hpp"
 #include "graphics/raycaster.hpp"
 
 #include <algorithm>
 
-void Drawer::frame(Framebuffer& fb, Raycaster& raycaster,
+void Drawer::frame(Surface surface, Raycaster& raycaster,
                    float wall_height,
                    uint32_t overlay_color, float overlay_alpha) {
     (void)wall_height;
+    if (!surface.valid()) return;
     const auto& buf = raycaster.color_buffer();
     int rw = raycaster.render_width();
     int rh = raycaster.render_height();
-    int fb_w = fb.xres();
-    int fb_h = fb.yres();
+    int fb_w = surface.width;
+    int fb_h = surface.height;
 
     if (static_cast<int>(row_buf_.size()) < fb_w)
         row_buf_.resize(fb_w);
@@ -46,6 +46,6 @@ void Drawer::frame(Framebuffer& fb, Raycaster& raycaster,
         int y0 = sy * fb_h / rh;
         int y1 = (sy + 1) * fb_h / rh;
         for (int y = y0; y < y1; ++y)
-            fb.write_row(y, row_buf_.data(), fb_w);
+            surface.write_row(y, row_buf_.data(), fb_w);
     }
 }

@@ -176,29 +176,36 @@ float PasswordOverlay::overlay_alpha() const {
     }
 }
 
-void PasswordOverlay::apply_overlay(uint32_t* buffer, int width, int height) const {
+void PasswordOverlay::apply_overlay(uint32_t* buffer, int width, int height, int stride) const {
     if (!buffer || width <= 0 || height <= 0)
         return;
+    if (stride <= 0)
+        stride = width;
 
     int oa = static_cast<int>(overlay_alpha() * 255);
     if (oa > 0) {
         int or_ = (overlay_color() >> 16) & 0xFF;
         int og = (overlay_color() >> 8)  & 0xFF;
         int ob = (overlay_color()      ) & 0xFF;
-        for (int i = 0, n = width * height; i < n; ++i) {
-            uint32_t c = buffer[i];
-            int rr = ((c >> 16) & 0xFF) * (255 - oa) / 255 + or_ * oa / 255;
-            int gg = ((c >> 8)  & 0xFF) * (255 - oa) / 255 + og * oa / 255;
-            int bb = (c         & 0xFF) * (255 - oa) / 255 + ob * oa / 255;
-            buffer[i] = 0xFF000000 | (rr << 16) | (gg << 8) | bb;
+        for (int y = 0; y < height; ++y) {
+            uint32_t* row = buffer + static_cast<size_t>(y) * static_cast<size_t>(stride);
+            for (int x = 0; x < width; ++x) {
+                uint32_t c = row[x];
+                int rr = ((c >> 16) & 0xFF) * (255 - oa) / 255 + or_ * oa / 255;
+                int gg = ((c >> 8)  & 0xFF) * (255 - oa) / 255 + og * oa / 255;
+                int bb = (c         & 0xFF) * (255 - oa) / 255 + ob * oa / 255;
+                row[x] = 0xFF000000 | (rr << 16) | (gg << 8) | bb;
+            }
         }
     }
-    draw_dots(buffer, width, height);
+    draw_dots(buffer, width, height, stride);
 }
 
-void PasswordOverlay::draw_dots(uint32_t* buffer, int buf_w, int buf_h) const {
+void PasswordOverlay::draw_dots(uint32_t* buffer, int buf_w, int buf_h, int stride) const {
     if (buffer_.empty())
         return;
+    if (stride <= 0)
+        stride = buf_w;
 
     // Scale dots to match visual size across different render resolutions
     static constexpr int REF_W = 320;
@@ -221,11 +228,12 @@ void PasswordOverlay::draw_dots(uint32_t* buffer, int buf_w, int buf_h) const {
                     int px = cx + dx;
                     int py = dot_y + dy;
                     if (px >= 0 && px < buf_w && py >= 0 && py < buf_h) {
-                        uint32_t bg = buffer[py * buf_w + px];
+                        uint32_t& cell = buffer[static_cast<size_t>(py) * static_cast<size_t>(stride) + static_cast<size_t>(px)];
+                        uint32_t bg = cell;
                         int r = ((bg >> 16) & 0xFF) * 1 / 2 + 255 * 1 / 2;
                         int g = ((bg >>  8) & 0xFF) * 1 / 2 + 255 * 1 / 2;
                         int b = (bg        & 0xFF) * 1 / 2 + 255 * 1 / 2;
-                        buffer[py * buf_w + px] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                        cell = 0xFF000000 | (r << 16) | (g << 8) | b;
                     }
                 }
             }

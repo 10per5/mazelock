@@ -1,7 +1,13 @@
 #include "effect_manager.hpp"
+#include "cfg/constants.hpp"
 #include "effect.hpp"
+#include "fish_aquarium.hpp"
+#include "flower_magnifier.hpp"
+#include "pipe_effect.hpp"
 #include "graphics/framebuffer.hpp"
+#include "graphics/texture_manager.hpp"
 
+#include <algorithm>
 #include <cstring>
 
 EffectManager::~EffectManager() = default;
@@ -17,50 +23,110 @@ void EffectManager::init(Framebuffer& fb) {
 
 void EffectManager::shutdown(Framebuffer& /*fb*/) {
     monitors_.clear();
-    effect_.reset();
+    effects_.clear();
+    primary_ = nullptr;
+    secondary_ = nullptr;
+    scratch_.clear();
 }
 
-void EffectManager::set_effect(std::unique_ptr<Effect> effect) {
-    effect_ = std::move(effect);
-    // Clone the effect for each monitor (each gets its own state)
-    // For now, each monitor shares the same effect instance.
-    // A more sophisticated approach would deep-copy per monitor.
+Effect* EffectManager::get_or_create(std::string_view name,
+                                     const TextureManager& texman) {
+    if (name.empty() || name == EFFECT_MAZE || name == EFFECT_NONE)
+        return nullptr;
+
+    for (auto& entry : effects_)
+        if (entry.name == name)
+            return entry.effect.get();
+
+    std::unique_ptr<Effect> effect;
+    if (name == EFFECT_PIPE)
+        effect = std::make_unique<PipeEffect>();
+    else if (name == EFFECT_FISH)
+        effect = std::make_unique<FishAquariumEffect>();
+    else if (name == EFFECT_FLOWER)
+        effect = std::make_unique<FlowerMagnifierEffect>(texman);
+    else
+        return nullptr;
+
+    Effect* raw = effect.get();
+    effects_.push_back({std::string(name), std::move(effect)});
+    return raw;
 }
 
-void EffectManager::clear_effect() {
-    effect_.reset();
+void EffectManager::configure(std::string_view primary_content,
+                              std::string_view secondary_content,
+                              const TextureManager& texman) {
+    effects_.clear();
+    primary_ = nullptr;
+    secondary_ = nullptr;
+
+    primary_ = get_or_create(primary_content, texman);
+    secondary_ = get_or_create(secondary_content, texman);
 }
 
 void EffectManager::update(float dt) {
-    if (!effect_) return;
-    effect_->update(dt);
+    for (auto& entry : effects_)
+        if (entry.effect)
+            entry.effect->update(dt);
 }
 
-void EffectManager::render(Framebuffer& fb) {
-    if (!effect_) return;
+void EffectManager::render_effect(Effect& effect, Surface surface) {
+    if (!surface.valid()) return;
+
+    if (surface.stride == surface.width) {
+        effect.render(surface.pixels, surface.width, surface.height);
+        return;
+    }
+
+    scratch_.resize(static_cast<size_t>(surface.width) *
+                    static_cast<size_t>(surface.height));
+    effect.render(scratch_.data(), surface.width, surface.height);
+    for (int y = 0; y < surface.height; ++y) {
+        std::memcpy(surface.pixels +
+                        static_cast<size_t>(y) * static_cast<size_t>(surface.stride),
+                    scratch_.data() +
+                        static_cast<size_t>(y) * static_cast<size_t>(surface.width),
+                    static_cast<size_t>(surface.width) * sizeof(uint32_t));
+    }
+}
+
+void EffectManager::render_primary(Framebuffer& fb) {
+    if (!primary_) return;
+    render_effect(*primary_, fb.primary_surface());
+}
+
+void EffectManager::render_secondary(Framebuffer& fb) {
+    if (!secondary_) return;
 
     // Most multi-monitor rigs have at least one pair of identical panels.
-    // Render once per distinct (width, height) and memcpy the finished
-    // frame to any other monitor that matches, instead of re-running the
-    // whole effect (which is real CPU work, not just the final blit).
+    // Render once per distinct (width, height) and copy the finished frame
+    // to any other monitor that matches, instead of re-running the effect.
     int last_w = -1, last_h = -1;
-    const uint32_t* last_buf = nullptr;
+    const uint32_t* last_px = nullptr;
+    int last_stride = 0;
 
     for (size_t i = 0; i < monitors_.size(); ++i) {
-        auto* buf = fb.blackout_pixels(static_cast<int>(i));
-        if (!buf) continue;
+        Surface surface = fb.blackout_surface(static_cast<int>(i));
+        if (!surface.valid()) continue;
 
         int w = monitors_[i].width;
         int h = monitors_[i].height;
-
-        if (last_buf && w == last_w && h == last_h) {
-            std::memcpy(buf, last_buf, static_cast<size_t>(w) * h * sizeof(uint32_t));
+        if (last_px && w == last_w && h == last_h) {
+            int copy_w = std::min(surface.width, last_w);
+            int copy_h = std::min(surface.height, last_h);
+            for (int y = 0; y < copy_h; ++y) {
+                std::memcpy(surface.pixels +
+                                static_cast<size_t>(y) * static_cast<size_t>(surface.stride),
+                            last_px + static_cast<size_t>(y) * static_cast<size_t>(last_stride),
+                            static_cast<size_t>(copy_w) * sizeof(uint32_t));
+            }
         } else {
-            effect_->render(buf, w, h);
+            render_effect(*secondary_, surface);
         }
 
-        last_buf = buf;
-        last_w = w;
-        last_h = h;
+        last_px = surface.pixels;
+        last_stride = surface.stride;
+        last_w = surface.width;
+        last_h = surface.height;
     }
 }

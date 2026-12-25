@@ -52,6 +52,30 @@ Omit `sudo` if `/usr/local/bin` is writable by your user, or install to
 
 `--usepng` can be combined with any backend.
 
+## Display content / effects
+
+By default mazelock picks one random visual effect (`pipe`, `fish`, or
+`flower`) and runs it on **all** displays. Use `--effect <name>[,<target>]` to
+choose content; the flag is repeatable and later rules override earlier ones
+for the same target.
+
+- Content names: `random`, `maze`, `pipe`, `fish`, `flower`, `none`
+- Targets: `all` (default), `both`, `primary`, `secondary`
+- `random` selects from `pipe`, `fish`, `flower`; `maze` is opt-in.
+
+```sh
+mazelock                                  # random effect on all displays
+mazelock --effect fish                    # fish on all displays
+mazelock --effect maze,primary            # maze on main, random on others
+mazelock --effect maze,primary --effect fish,secondary
+mazelock --effect none,secondary          # black secondary displays
+```
+
+The same syntax works in `config.txt` via `effect = <name>[,<target>]`
+(repeat the key for multiple rules). Any pointer or keyboard activity in the
+first 15 seconds still exits immediately; after that, the password overlay is
+shown on every display regardless of its content.
+
 ## Guide
 
 See [guide/README.md](guide/README.md) for setup snippets for sway, niri,

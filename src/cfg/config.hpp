@@ -2,6 +2,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 class Config {
 public:
@@ -31,7 +32,7 @@ public:
     bool        quick_fail()        const { return quick_fail_; }
     bool        no_password()       const { return no_password_; }
     bool        help_requested()    const { return help_; }
-    std::string_view effect()       const { return effect_; }
+    const std::vector<std::string>& effect_specs() const { return effect_specs_; }
 
 private:
     void parse_file(const char* file_path);
@@ -53,7 +54,7 @@ private:
     bool   quick_fail_ = false;
     bool   no_password_ = false;
     bool   help_ = false;
-    std::string effect_;
+    std::vector<std::string> effect_specs_;
 };
 
 extern Config cfg;

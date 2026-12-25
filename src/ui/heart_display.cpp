@@ -1,6 +1,5 @@
 #include "heart_display.hpp"
 
-#include "graphics/framebuffer.hpp"
 #include "graphics/texture_manager.hpp"
 #include "security/password_overlay.hpp"
 
@@ -17,7 +16,8 @@ static const uint32_t PASS_COLORS[NUM_PASSES] = {
 HeartDisplay::HeartDisplay(PasswordOverlay& overlay, TextureManager& texman)
     : overlay_(overlay), texman_(texman) {}
 
-void HeartDisplay::draw(Framebuffer& fb) const {
+void HeartDisplay::draw(Surface surface) const {
+    if (!surface.valid()) return;
     const auto& tex = texman_.heart();
     int tw = tex.width(), th = tex.height();
     if (tw == 0 || th == 0) return;
@@ -33,7 +33,7 @@ void HeartDisplay::draw(Framebuffer& fb) const {
     if (pass >= NUM_PASSES) pass = NUM_PASSES - 1;
     int ba = (ev_idx % EV_PER_PASS) + 1;
 
-    int fb_w = fb.xres(), fb_h = fb.yres();
+    int fb_w = surface.width, fb_h = surface.height;
     const int scale = 3, gap = 4;
     int hw = tw * scale, hh = th * scale;
     int total = 3 * hw + 2 * gap;
@@ -70,7 +70,7 @@ void HeartDisplay::draw(Framebuffer& fb) const {
 
                 if (fully_recolored) {
                     uint32_t rgb = PASS_COLORS[pass] & 0x00FFFFFF;
-                    fb.put_pixel(hx + px, sy + py, a | rgb);
+                    surface.put_pixel(hx + px, sy + py, a | rgb);
                     continue;
                 }
 
@@ -86,7 +86,7 @@ void HeartDisplay::draw(Framebuffer& fb) const {
 
                     if (half_ev >= 0 && ba > half_ev) {
                         uint32_t rgb = PASS_COLORS[pass] & 0x00FFFFFF;
-                        fb.put_pixel(hx + px, sy + py, a | rgb);
+                        surface.put_pixel(hx + px, sy + py, a | rgb);
                         continue;
                     }
                 }
@@ -99,7 +99,7 @@ void HeartDisplay::draw(Framebuffer& fb) const {
                 else
                     c = orig;
 
-                fb.put_pixel(hx + px, sy + py, c);
+                surface.put_pixel(hx + px, sy + py, c);
             }
         }
     }

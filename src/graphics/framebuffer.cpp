@@ -359,6 +359,21 @@ Framebuffer::~Framebuffer() { cleanup(); }
 // Pixel access
 // ---------------------------------------------------------------------------
 
+Surface Framebuffer::primary_surface() {
+    if (!mapped_ || width_ <= 0 || height_ <= 0) return {};
+    int stride_px = (stride_ > 0 ? stride_ / 4 : width_);
+    if (stride_px < width_) stride_px = width_;
+    return Surface{reinterpret_cast<uint32_t*>(mapped_), width_, height_, stride_px};
+}
+
+Surface Framebuffer::blackout_surface(int idx) {
+    uint32_t* pixels = blackout_pixels(idx);
+    int w = blackout_width(idx);
+    int h = blackout_height(idx);
+    if (!pixels || w <= 0 || h <= 0) return {};
+    return Surface{pixels, w, h, w};
+}
+
 void Framebuffer::put_pixel(int x, int y, uint32_t color) {
     if (x < 0 || x >= width_ || y < 0 || y >= height_) return;
     auto* p = mapped_ + y * stride_ + x * 4;

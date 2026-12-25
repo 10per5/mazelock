@@ -1,7 +1,6 @@
 #include "minimap.hpp"
 #include "cfg/config.hpp"
 #include "entity/entity.hpp"
-#include "graphics/framebuffer.hpp"
 #include "algorithm/maze.hpp"
 
 #include <algorithm>
@@ -13,14 +12,14 @@ struct PairHash {
     }
 };
 
-void draw_minimap(Framebuffer& fb, const MazeGenerator& maze,
+void draw_minimap(Surface surface, const MazeGenerator& maze,
                   const std::vector<Entity*>& entities,
                   float pos_x, float pos_y, float dir_x, float dir_y,
                   const std::vector<std::pair<int,int>>* path) {
-    if (!cfg.minimap()) return;
+    if (!cfg.minimap() || !surface.valid()) return;
 
     const int MARGIN = 8;
-    int ox = fb.xres() - MINIMAP_SCALE - MARGIN;
+    int ox = surface.width - MINIMAP_SCALE - MARGIN;
     int oy = MARGIN;
 
     int mw = maze.width();
@@ -33,7 +32,7 @@ void draw_minimap(Framebuffer& fb, const MazeGenerator& maze,
 
     for (int py = 0; py < MINIMAP_SCALE; ++py)
         for (int px = 0; px < MINIMAP_SCALE; ++px)
-            fb.put_pixel(ox + px, oy + py, 0x88000000);
+            surface.put_pixel(ox + px, oy + py, 0x88000000);
 
     // Build path set before drawing so both layers can reference it
     static std::unordered_set<std::pair<int,int>, PairHash> path_set;
@@ -49,8 +48,8 @@ void draw_minimap(Framebuffer& fb, const MazeGenerator& maze,
             if (path_set.count({cx, cy}))
                 for (int ly = 0; ly < inner; ++ly)
                     for (int lx = 0; lx < inner; ++lx)
-                        fb.put_pixel(x_off + cx * cs + off + lx,
-                                     y_off + cy * cs + off + ly, 0xFFFF00FF);
+                        surface.put_pixel(x_off + cx * cs + off + lx,
+                                          y_off + cy * cs + off + ly, 0xFFFF00FF);
 
     for (int cy = 0; cy < mh; ++cy) {
         for (int cx = 0; cx < mw; ++cx) {
@@ -89,7 +88,7 @@ void draw_minimap(Framebuffer& fb, const MazeGenerator& maze,
                     } else {
                         color = cell_color;
                     }
-                    fb.put_pixel(x_off + cx * cs + lx, y_off + cy * cs + ly, color);
+                    surface.put_pixel(x_off + cx * cs + lx, y_off + cy * cs + ly, color);
                 }
             }
         }
@@ -102,10 +101,10 @@ void draw_minimap(Framebuffer& fb, const MazeGenerator& maze,
         int dx = px + static_cast<int>(dir_x * i);
         int dy = py + static_cast<int>(dir_y * i);
         if (dx >= x_off && dx < x_off + pw && dy >= y_off && dy < y_off + ph)
-            fb.put_pixel(dx, dy, 0xFF00FF00);
+            surface.put_pixel(dx, dy, 0xFF00FF00);
     }
 
     for (int dy = -1; dy <= 1; ++dy)
         for (int dx = -1; dx <= 1; ++dx)
-            fb.put_pixel(px + dx, py + dy, 0xFF00FF00);
+            surface.put_pixel(px + dx, py + dy, 0xFF00FF00);
 }

@@ -1,5 +1,6 @@
 #include "world.hpp"
 #include "cfg/config.hpp"
+#include "cfg/constants.hpp"
 #include "game/singleton.hpp"
 #include "terminal.hpp"
 
@@ -14,12 +15,12 @@
 #include "graphics/raycaster.hpp"
 #include "security/password_overlay.hpp"
 #include "ui/heart_display.hpp"
-#include "effects/pipe_effect.hpp"
-#include "effects/fish_aquarium.hpp"
-#include "effects/flower_magnifier.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <random>
+#include <string>
 #include <string_view>
 
 #include <unistd.h>
@@ -28,6 +29,78 @@ World::~World() {
     delete g_logger;
     g_logger = nullptr;
 }
+
+namespace {
+
+enum class Content { none, maze, effect };
+
+std::string trim_copy(std::string_view s) {
+    size_t start = s.find_first_not_of(" \t\r\n");
+    if (start == std::string_view::npos) return "";
+    size_t end = s.find_last_not_of(" \t\r\n");
+    return std::string(s.substr(start, end - start + 1));
+}
+
+std::string lower_copy(std::string_view s) {
+    std::string out(s);
+    std::transform(out.begin(), out.end(), out.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return out;
+}
+
+bool valid_effect_name(std::string_view name) {
+    if (name == EFFECT_RANDOM || name == EFFECT_MAZE || name == EFFECT_NONE)
+        return true;
+    for (std::string_view fx : RANDOM_EFFECTS)
+        if (name == fx)
+            return true;
+    return false;
+}
+
+bool apply_effect_spec(std::string_view raw, std::string& primary,
+                       std::string& secondary) {
+    std::string spec = trim_copy(raw);
+    if (spec.empty()) return false;
+
+    size_t comma = spec.find(',');
+    std::string name = lower_copy(trim_copy(
+        comma == std::string::npos ? spec : spec.substr(0, comma)));
+    std::string target = lower_copy(trim_copy(
+        comma == std::string::npos ? TARGET_ALL : std::string_view(spec).substr(comma + 1)));
+    if (target.empty()) target.assign(TARGET_ALL);
+
+    if (!valid_effect_name(name)) {
+        g_logger->log("[CONFIG] unknown effect '%s' (see --help)", name.c_str());
+        return false;
+    }
+
+    bool apply_primary = false;
+    bool apply_secondary = false;
+    if (target == TARGET_ALL || target == TARGET_BOTH) {
+        apply_primary = true;
+        apply_secondary = true;
+    } else if (target == TARGET_PRIMARY) {
+        apply_primary = true;
+    } else if (target == TARGET_SECONDARY) {
+        apply_secondary = true;
+    } else {
+        g_logger->log("[CONFIG] unknown effect target '%s' (see --help)",
+                      target.c_str());
+        return false;
+    }
+
+    if (apply_primary) primary = name;
+    if (apply_secondary) secondary = name;
+    return true;
+}
+
+Content content_from_name(const std::string& name) {
+    if (name == EFFECT_MAZE) return Content::maze;
+    if (name == EFFECT_NONE) return Content::none;
+    return Content::effect;
+}
+
+} // namespace
 
 World::World(Config& cfg, int argc, char* argv[])
     : cfg_(cfg)
@@ -61,9 +134,8 @@ World::World(Config& cfg, int argc, char* argv[])
 
     player_->init(*maze_, *entities_);
 
-    renderer_ = std::make_unique<RenderManager>(*fb_, *raycaster_, *entities_,
-                                                  *pw_overlay_, *drawer_,
-                                                  *maze_, *player_);
+    renderer_ = std::make_unique<RenderManager>(*raycaster_, *entities_,
+                                                  *drawer_, *maze_, *player_);
     hearts_ = std::make_unique<HeartDisplay>(*pw_overlay_, *texman_);
 }
 
@@ -78,32 +150,30 @@ void World::run() {
 
     bool running = true;
 
-    // A screensaver runs on secondary monitors at all times — selected
-    // via config file or --effect CLI flag, or random if unspecified.
-    {
-        std::string_view fx = cfg_.effect();
-        if (!fx.empty()) {
-            if (fx == "none") {
-            } else if (fx == "pipe") {
-                fx_mgr_.set_effect(std::make_unique<PipeEffect>());
-            } else if (fx == "fish") {
-                fx_mgr_.set_effect(std::make_unique<FishAquariumEffect>());
-            } else if (fx == "flower") {
-                fx_mgr_.set_effect(std::make_unique<FlowerMagnifierEffect>(*texman_));
-            } else {
-                g_logger->log("[CONFIG] unknown --effect '%s', ignoring (showing random or none)",
-                              std::string(fx).c_str());
-            }
-        } else {
-            std::mt19937 effect_rng{std::random_device{}()};
-            int choice = std::uniform_int_distribution<int>(0, 2)(effect_rng);
-            switch (choice) {
-                case 0:  fx_mgr_.set_effect(std::make_unique<PipeEffect>()); break;
-                case 1:  fx_mgr_.set_effect(std::make_unique<FishAquariumEffect>()); break;
-                default: fx_mgr_.set_effect(std::make_unique<FlowerMagnifierEffect>(*texman_)); break;
-            }
-        }
+    // Resolve per-display content. Default: one random effect on all displays.
+    std::string primary_choice{DEFAULT_EFFECT};
+    std::string secondary_choice{DEFAULT_EFFECT};
+    for (const auto& spec : cfg_.effect_specs())
+        apply_effect_spec(spec, primary_choice, secondary_choice);
+
+    if (primary_choice == EFFECT_RANDOM || secondary_choice == EFFECT_RANDOM) {
+        std::mt19937 effect_rng{std::random_device{}()};
+        int choice = std::uniform_int_distribution<int>(
+            0, static_cast<int>(RANDOM_EFFECTS.size()) - 1)(effect_rng);
+        std::string_view picked = RANDOM_EFFECTS[static_cast<size_t>(choice)];
+        if (primary_choice == EFFECT_RANDOM) primary_choice.assign(picked);
+        if (secondary_choice == EFFECT_RANDOM) secondary_choice.assign(picked);
     }
+
+    Content primary_content = content_from_name(primary_choice);
+    Content secondary_content = content_from_name(secondary_choice);
+    g_logger->debug("[CONFIG] primary display: %s, secondary displays: %s",
+                    primary_choice.c_str(), secondary_choice.c_str());
+
+    fx_mgr_.configure(
+        primary_content == Content::effect ? primary_choice : "",
+        secondary_content == Content::effect ? secondary_choice : "",
+        *texman_);
 
     while (running) {
         auto now = std::chrono::high_resolution_clock::now();
@@ -201,11 +271,8 @@ void World::run() {
             break;
         }
 
-        // ---- Pipe screensaver (always running on secondary monitors) ----
-        if (fb_->num_blackouts() > 0) {
-            fx_mgr_.update(dt);
-            fx_mgr_.render(*fb_);
-        }
+        // ---- Screensaver effects update ----
+        fx_mgr_.update(dt);
 
         // ---- LOCKED state update (password overlay) ----
         if (state_machine_.state() == GameStateMachine::State::LOCKED) {
@@ -277,18 +344,54 @@ void World::run() {
         }
 
         // ---- Rendering ----
-        renderer_->render(state_machine_.state(), state_machine_.wall_height());
-        hearts_->draw(*fb_);
-        fb_->present();
+        auto render_state = state_machine_.state();
+        float wall_height = state_machine_.wall_height();
+        bool locked = (render_state == GameStateMachine::State::LOCKED);
+        size_t n_blackouts = fb_->num_blackouts();
 
-        // ---- Blackout windows: present with overlay if LOCKED ----
-        for (size_t i = 0; i < fb_->num_blackouts(); ++i) {
-            auto* buf = fb_->blackout_pixels(static_cast<int>(i));
-            int w = fb_->blackout_width(static_cast<int>(i));
-            int h = fb_->blackout_height(static_cast<int>(i));
-            if (buf && w > 0 && h > 0) {
-                if (state_machine_.state() == GameStateMachine::State::LOCKED)
-                    pw_overlay_->apply_overlay(buf, w, h);
+        bool need_maze = (primary_content == Content::maze) ||
+                         (secondary_content == Content::maze && n_blackouts > 0);
+        if (need_maze)
+            renderer_->prepare(wall_height);
+
+        // Primary display: maze, effect, or black.
+        {
+            Surface surface = fb_->primary_surface();
+            if (surface.valid()) {
+                if (primary_content == Content::maze) {
+                    renderer_->draw(surface, render_state, wall_height);
+                } else if (primary_content == Content::effect) {
+                    fx_mgr_.render_primary(*fb_);
+                } else {
+                    surface.clear(0xFF000000);
+                }
+
+                if (locked)
+                    pw_overlay_->apply_overlay(surface.pixels, surface.width,
+                                               surface.height, surface.stride);
+                hearts_->draw(surface);
+            }
+            fb_->present();
+        }
+
+        // Secondary displays: maze, effect, or black, with password overlay.
+        if (n_blackouts > 0) {
+            if (secondary_content == Content::effect)
+                fx_mgr_.render_secondary(*fb_);
+
+            for (size_t i = 0; i < n_blackouts; ++i) {
+                Surface surface = fb_->blackout_surface(static_cast<int>(i));
+                if (!surface.valid()) continue;
+
+                if (secondary_content == Content::maze) {
+                    renderer_->draw(surface, render_state, wall_height);
+                } else if (secondary_content == Content::none) {
+                    surface.clear(0xFF000000);
+                }
+
+                if (locked)
+                    pw_overlay_->apply_overlay(surface.pixels, surface.width,
+                                               surface.height, surface.stride);
                 fb_->present_blackout(static_cast<int>(i));
             }
         }

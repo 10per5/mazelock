@@ -6,9 +6,14 @@ compositors.
 
 ## Quick behavior notes
 
+- By default mazelock shows one random effect (`pipe`, `fish`, or `flower`)
+  on all displays. Use repeatable `--effect <name>[,<target>]` rules to mix
+  content, e.g. `--effect maze,primary --effect fish,secondary`; targets are
+  `all` (default), `both`, `primary`, and `secondary`.
 - Any mouse or keyboard activity during the first **15 seconds** exits
   mazelock immediately without asking for a password.
-- After that window, input switches the maze into lock/password mode.
+- After that window, input switches the maze into lock/password mode, and the
+  password overlay is shown on every display.
 - Idle timeouts below use `300` seconds (5 minutes); change it to whatever you
   prefer.
 - If your session starts with a minimal `PATH`, use the absolute path to the

@@ -1,6 +1,7 @@
 #pragma once
 
-class Framebuffer;
+#include "graphics/surface.hpp"
+
 class PasswordOverlay;
 class TextureManager;
 
@@ -8,7 +9,7 @@ class HeartDisplay {
 public:
     HeartDisplay(PasswordOverlay& overlay, TextureManager& texman);
 
-    void draw(Framebuffer& fb) const;
+    void draw(Surface surface) const;
 
 private:
     PasswordOverlay& overlay_;

@@ -1,11 +1,16 @@
 #pragma once
 
+#include "effect.hpp"
+#include "graphics/surface.hpp"
+
 #include <cstdint>
 #include <memory>
+#include <string>
+#include <string_view>
 #include <vector>
 
-class Effect;
 class Framebuffer;
+class TextureManager;
 
 class EffectManager {
 public:
@@ -14,20 +19,34 @@ public:
     void init(Framebuffer& fb);
     void shutdown(Framebuffer& fb);
 
-    void set_effect(std::unique_ptr<Effect> effect);
-    void clear_effect();
+    // Content names: "pipe", "fish", "flower" create/show an effect; anything
+    // else (empty, "maze", "none") leaves that target without an effect.
+    void configure(std::string_view primary_content,
+                   std::string_view secondary_content,
+                   const TextureManager& texman);
 
-    bool active() const { return effect_ != nullptr; }
-
+    bool active() const { return !effects_.empty(); }
     void update(float dt);
-    void render(Framebuffer& fb);
+    void render_primary(Framebuffer& fb);
+    void render_secondary(Framebuffer& fb);
 
 private:
-    struct PerMonitor {
-        int width = 0, height = 0;
+    struct Entry {
+        std::string name;
         std::unique_ptr<Effect> effect;
     };
 
-    std::unique_ptr<Effect> effect_;
-    std::vector<PerMonitor> monitors_;
+    struct Monitor {
+        int width = 0;
+        int height = 0;
+    };
+
+    Effect* get_or_create(std::string_view name, const TextureManager& texman);
+    void render_effect(Effect& effect, Surface surface);
+
+    std::vector<Entry> effects_;
+    Effect* primary_ = nullptr;
+    Effect* secondary_ = nullptr;
+    std::vector<Monitor> monitors_;
+    std::vector<uint32_t> scratch_;
 };

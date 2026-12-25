@@ -1,4 +1,5 @@
 #include "config.hpp"
+#include "constants.hpp"
 
 #include <charconv>
 #include <cstring>
@@ -94,7 +95,7 @@ void Config::parse_file(const char* file_path) {
         }
         else if (key == "quick_fail")         quick_fail_ = str_to_bool(val);
         else if (key == "no_password")        no_password_ = str_to_bool(val);
-        else if (key == "effect")             effect_ = val;
+        else if (key == "effect")             effect_specs_.push_back(val);
     }
 }
 
@@ -110,7 +111,7 @@ void Config::parse_args(int argc, char* argv[]) {
             help_ = true;
         else if (std::strcmp(argv[i], "--effect") == 0) {
             if (i + 1 < argc) {
-                effect_ = argv[++i];
+                effect_specs_.push_back(argv[++i]);
             }
         }
     }
@@ -123,7 +124,14 @@ void Config::print_help() const {
     std::println(std::cout, "  --debug          Enable debug output");
     std::println(std::cout, "  --quick-fail     Skip password wait on failed attempt");
     std::println(std::cout, "  --no-password    Skip password prompt (any key unlocks)");
-    std::println(std::cout, "  --effect <name>  Screensaver effect: none, pipe, fish, flower");
+    std::println(std::cout, "  --effect <name>[,<target>]");
+    std::println(std::cout, "                   Display content: {}, {}, {}, {}, {}, {}",
+                 EFFECT_RANDOM, EFFECT_MAZE, EFFECT_PIPE, EFFECT_FISH,
+                 EFFECT_FLOWER, EFFECT_NONE);
+    std::println(std::cout, "                   Target: {} (default), {}, {}, {}",
+                 TARGET_ALL, TARGET_BOTH, TARGET_PRIMARY, TARGET_SECONDARY);
+    std::println(std::cout, "                   Repeatable; default is {} on all displays",
+                 DEFAULT_EFFECT);
     std::println(std::cout, "  --help, -h       Show this help message");
     std::println(std::cout);
     std::println(std::cout, "Config file: config.txt (key=value pairs)");

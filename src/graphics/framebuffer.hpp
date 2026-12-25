@@ -1,5 +1,7 @@
 #pragma once
 
+#include "surface.hpp"
+
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -91,6 +93,9 @@ public:
     int bpp()  const { return 32; }
 
     std::span<uint8_t> screen() { return {mapped_, static_cast<size_t>(height_ * stride_)}; }
+
+    Surface primary_surface();
+    Surface blackout_surface(int idx);
 
     void put_pixel(int x, int y, uint32_t color);
     uint32_t get_pixel(int x, int y) const;
