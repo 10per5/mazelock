@@ -176,8 +176,8 @@ void FlowerMagnifierEffect::init_scene() {
                            rand_float(0.7f, 1.35f)});
     }
 
-    // Vines: several climbing strands on each side, plus a couple of top
-    // creepers framing the upper corners. Delays make them unfurl gradually.
+    // Vines: climbing strands on each side plus hanging enredaderas entering
+    // from the top edge at the corners. Delays make them unfurl gradually.
     vines_.clear();
     auto add_vines = [&](bool left) {
         for (int i = 0; i < 6; ++i) {
@@ -198,20 +198,23 @@ void FlowerMagnifierEffect::init_scene() {
             v.seed = rand_float(0.0f, 1000.0f);
             vines_.push_back(v);
         }
-        for (int i = 0; i < 2; ++i) {
+
+        // Hanging vine strands entering from the top edge near the corner.
+        for (int i = 0; i < 4; ++i) {
             Vine v;
             v.kind = 1;
-            v.dir = left ? 1.0f : -1.0f;
-            v.base_x = left
-                           ? rand_float(8.0f, 42.0f)
-                           : static_cast<float>(CACHE_W) - rand_float(8.0f, 42.0f);
-            v.base_y = rand_float(6.0f, 22.0f);
-            v.length = rand_float(80.0f, 140.0f);
-            v.amp = rand_float(4.0f, 10.0f);
-            v.freq = rand_float(0.7f, 1.4f);
+            v.dir = left ? -1.0f : 1.0f;
+            float base = left ? 12.0f + i * 12.0f
+                              : static_cast<float>(CACHE_W) - 12.0f - i * 12.0f;
+            v.base_x = std::clamp(base + rand_float(-3.0f, 3.0f), 4.0f,
+                                  static_cast<float>(CACHE_W - 4));
+            v.base_y = -3.0f;
+            v.length = rand_float(38.0f, 112.0f);
+            v.amp = rand_float(4.0f, 11.0f);
+            v.freq = rand_float(0.55f, 1.25f);
             v.phase = rand_float(0.0f, TAU);
-            v.delay = rand_float(0.12f, 0.5f);
-            v.thickness = rand_float(1.2f, 2.0f);
+            v.delay = rand_float(0.05f, 0.38f);
+            v.thickness = rand_float(1.1f, 2.0f);
             v.seed = rand_float(0.0f, 1000.0f);
             vines_.push_back(v);
         }
@@ -752,17 +755,18 @@ void FlowerMagnifierEffect::vine_point(const Vine& v, float t, float& out_x,
         out_x = x;
         out_y = v.base_y - v.length * t;
     } else {
-        float env = 0.4f + 0.6f * t;
+        // Hanging enredadera trailing down from the top edge.
+        float env = 0.25f + 0.75f * t;
         float wave = std::sin(t * v.freq * TAU + v.phase) * v.amp * env;
         float sway = std::sin(time_ * 0.9f + v.phase + t * 2.0f) *
-                     (0.5f + 1.0f * t);
-        out_x = v.base_x + v.dir * v.length * t;
-        out_y = v.base_y + wave + sway + t * t * 12.0f;
+                     (0.45f + 1.05f * t);
+        out_x = std::clamp(v.base_x + wave + sway + v.dir * t * 5.0f, 1.0f,
+                           static_cast<float>(CACHE_W - 1));
+        out_y = v.base_y + v.length * t;
     }
 }
 
 void FlowerMagnifierEffect::draw_vines() {
-    if (vine_growth_ <= 0.01f) return;
     auto w = season_weights();
     float spring = w[0], summer = w[1], autumn = w[2], winter = w[3];
     uint32_t* buf = cache_.data();
@@ -804,7 +808,9 @@ void FlowerMagnifierEffect::draw_vines() {
 
         // Leaves, blossoms, berries and snow caps along the grown part.
         const int leaf_slots =
-            std::max(8, static_cast<int>(v.length / 10.0f));
+            (v.kind == 0)
+                ? std::max(8, static_cast<int>(v.length / 10.0f))
+                : std::max(5, static_cast<int>(v.length / 8.5f));
         for (int k = 2; k < leaf_slots; ++k) {
             float t = static_cast<float>(k) / static_cast<float>(leaf_slots);
             if (t > g - 0.01f) break;
