@@ -106,6 +106,7 @@ Hyprland, i3, xmonad, and other window managers / compositors.
 | Key                       | Action                             |
 | ------------------------- | ---------------------------------- |
 | Arrow keys / WASD        | Move / turn / play                 |
+| F4                        | Cycle screensaver content          |
 | Tab                       | Sprint (3x speed)                  |
 | Escape                    | Toggle lock screen                 |
 | F11 / Arrow Keys          | Toggle auto-walk (right-hand rule) |

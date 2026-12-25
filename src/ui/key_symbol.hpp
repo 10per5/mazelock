@@ -19,6 +19,7 @@ inline constexpr KeySymbol KEY_RIGHT = 0xff53;
 inline constexpr KeySymbol KEY_DOWN = 0xff54;
 inline constexpr KeySymbol KEY_KP_ENTER = 0xff8d;
 inline constexpr KeySymbol KEY_F1 = 0xffbe;
+inline constexpr KeySymbol KEY_F4 = 0xffc1;
 inline constexpr KeySymbol KEY_F10 = 0xffc7;
 inline constexpr KeySymbol KEY_F11 = 0xffc8;
 inline constexpr KeySymbol KEY_F12 = 0xffc9;

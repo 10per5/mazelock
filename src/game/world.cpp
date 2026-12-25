@@ -102,6 +102,14 @@ Content content_from_name(const std::string& name) {
     return Content::effect;
 }
 
+std::string next_content(std::string_view current) {
+    for (size_t i = 0; i < RANDOM_EFFECTS.size(); ++i) {
+        if (current == RANDOM_EFFECTS[i])
+            return std::string(RANDOM_EFFECTS[(i + 1) % RANDOM_EFFECTS.size()]);
+    }
+    return std::string(RANDOM_EFFECTS.front());
+}
+
 bool maze_handles_key(KeySymbol ks) {
     if (gamekeys::is_movement_key(ks)) return true;
     switch (ks) {
@@ -186,10 +194,24 @@ void World::run() {
     g_logger->debug("[CONFIG] primary display: %s, secondary displays: %s",
                     primary_choice.c_str(), secondary_choice.c_str());
 
-    fx_mgr_.configure(
-        primary_content == Content::effect ? primary_choice : "",
-        secondary_content == Content::effect ? secondary_choice : "",
-        *texman_);
+    auto apply_content = [&]() {
+        primary_content = content_from_name(primary_choice);
+        secondary_content = content_from_name(secondary_choice);
+        fx_mgr_.configure(
+            primary_content == Content::effect ? primary_choice : "",
+            secondary_content == Content::effect ? secondary_choice : "",
+            *texman_);
+    };
+
+    auto cycle_content = [&]() {
+        primary_choice = next_content(primary_choice);
+        secondary_choice = next_content(secondary_choice);
+        apply_content();
+        g_logger->debug("[WORLD] F4 — primary: %s, secondary: %s",
+                        primary_choice.c_str(), secondary_choice.c_str());
+    };
+
+    apply_content();
 
     while (running) {
         auto now = std::chrono::high_resolution_clock::now();
@@ -232,6 +254,13 @@ void World::run() {
             while (input_mgr_.consume_key_event(kev)) {
                 bool locked_state =
                     state_machine_.state() == GameStateMachine::State::LOCKED;
+                if (!locked_state && kev.press && kev.key == KEY_F4) {
+                    cycle_content();
+                    primary_fx = (primary_content == Content::effect)
+                                     ? fx_mgr_.primary_effect()
+                                     : nullptr;
+                    continue;
+                }
                 bool handled_effect = false;
                 if (!locked_state && primary_content == Content::effect &&
                     primary_fx && primary_fx->handles_key(kev.key)) {
@@ -465,5 +494,6 @@ void World::run() {
             --lock_escape_cooldown_;
     }
 
+    fx_mgr_.shutdown(*fb_);
     fb_->blackout_other_windows(false);
 }

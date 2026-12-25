@@ -56,9 +56,14 @@ Effect* EffectManager::get_or_create(std::string_view name,
 void EffectManager::configure(std::string_view primary_content,
                               std::string_view secondary_content,
                               const TextureManager& texman) {
-    effects_.clear();
+    // Drop any references first, then destroy the previous effect instances
+    // before creating replacements. unique_ptr owns every effect, so this
+    // frees their caches and state immediately with no leaks.
     primary_ = nullptr;
     secondary_ = nullptr;
+    effects_.clear();
+    scratch_.clear();
+    scratch_.shrink_to_fit();
 
     primary_ = get_or_create(primary_content, texman);
     secondary_ = get_or_create(secondary_content, texman);
