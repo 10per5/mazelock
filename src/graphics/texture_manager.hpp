@@ -18,7 +18,7 @@ public:
     const Texture& goal()    const { return goal_; }
 
     // Self-declared flower designs, used by FlowerMagnifierEffect.
-    static constexpr int FLOWER_COUNT = 4;
+    static constexpr int FLOWER_COUNT = 8;
     const Texture& flower(int i) const { return flowers_[((i % FLOWER_COUNT) + FLOWER_COUNT) % FLOWER_COUNT]; }
     int flower_count() const { return FLOWER_COUNT; }
 
@@ -46,6 +46,10 @@ private:
     void generate_flower_tulip(Texture& t);
     void generate_flower_sunflower(Texture& t);
     void generate_flower_rose(Texture& t);
+    void generate_flower_poppy(Texture& t);
+    void generate_flower_lavender(Texture& t);
+    void generate_flower_bluebell(Texture& t);
+    void generate_flower_buttercup(Texture& t);
 
     bool load_from_png(const std::string& dir);
 };

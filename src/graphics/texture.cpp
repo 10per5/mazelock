@@ -91,7 +91,7 @@ bool Texture::load_png(const std::string& path) {
         for (int x = 0; x < w_; ++x) {
             png_byte* p = &rows[y][x * 4];
             pixels_[y * w_ + x] =
-                0xFF000000 |
+                (static_cast<uint32_t>(p[3]) << 24) |
                 (static_cast<uint32_t>(p[0]) << 16) |
                 (static_cast<uint32_t>(p[1]) <<  8) |
                 (static_cast<uint32_t>(p[2]));
