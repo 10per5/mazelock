@@ -11,8 +11,28 @@ clean_paths = ["root://obj"]
 # config = "debug"
 # strip = false
 
+[[stages]]
+name = "build-x11"
+description = "Build mazelock binary with the X11 backend"
+type = "premake5"
+flags = ["--x11"]
+outputs = ["root://bin/mazelock"]
+clean = true
+clean_paths = ["root://obj"]
+
 [install]
 depends = ["build"]
+chmod = 755
+artifacts = [
+    { source = "root://bin/mazelock", dest = "mazelock" },
+]
+
+[[stages]]
+name = "install-x11"
+description = "Install mazelock built with the X11 backend"
+type = "install"
+depends = ["build-x11"]
+chmod = 755
 artifacts = [
     { source = "root://bin/mazelock", dest = "mazelock" },
 ]
@@ -21,4 +41,4 @@ artifacts = [
 name = "clean"
 description = "Clean build artifacts"
 type = "clean"
-targets = ["build"]
+targets = ["build", "build-x11"]

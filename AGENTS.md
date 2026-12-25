@@ -29,7 +29,7 @@
 - Leaf classes marked `final`: `Animal`, `Coin`, `Goal`
 
 ## Render
-- `Framebuffer` — DRM / X11 / fbdev backend; `std::span<uint8_t> screen()`
+- `Framebuffer` — WL / X11 / DRM / fbdev backend; `std::span<uint8_t> screen()`
 - `Raycaster` — raycasts into `color_buffer_` / `depth_buffer_` (both `std::vector<uint32_t>`)
 - `RenderManager` — orchestrates raycaster → sprites → overlay → drawer
 

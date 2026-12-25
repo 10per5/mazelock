@@ -1,6 +1,9 @@
 #include "framebuffer.hpp"
 #include "game/singleton.hpp"
 #include "ui/input_manager.hpp"
+#ifdef USE_WAYLAND
+#include "wayland_backend.hpp"
+#endif
 
 #include <cstdlib>
 #include <cstring>
@@ -10,9 +13,11 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+#ifdef USE_X11
 #include <X11/extensions/Xinerama.h>
 #include <X11/extensions/XShm.h>
 #include <sys/shm.h>
+#endif
 
 // ---------------------------------------------------------------------------
 // DRM helpers
@@ -118,9 +123,32 @@ bool Framebuffer::try_fbdev() {
 }
 
 // ---------------------------------------------------------------------------
+// Wayland fullscreen via xdg-shell (wl_shm + xkbcommon)
+// ---------------------------------------------------------------------------
+
+#ifdef USE_WAYLAND
+bool Framebuffer::try_wayland() {
+    auto wl = std::make_unique<WaylandBackend>();
+    int w = 0, h = 0, s = 0;
+    if (!wl->init(w, h, s)) return false;
+
+    width_ = w;
+    height_ = h;
+    stride_ = s;
+    mapped_ = wl->pixels();
+    if (!mapped_) return false;
+
+    wl_ = std::move(wl);
+    backend_ = Backend::wayland;
+    return true;
+}
+#endif
+
+// ---------------------------------------------------------------------------
 // X11 fullscreen via override_redirect (MIT-SHM enabled)
 // ---------------------------------------------------------------------------
 
+#ifdef USE_X11
 bool Framebuffer::try_x11() {
     display_ = XOpenDisplay(nullptr);
     if (!display_) return false;
@@ -165,7 +193,8 @@ bool Framebuffer::try_x11() {
     XSetWindowAttributes wa{};
     wa.override_redirect = True;
     wa.background_pixel = 0;
-    wa.event_mask = ExposureMask | KeyPressMask | KeyReleaseMask | StructureNotifyMask;
+    wa.event_mask = ExposureMask | KeyPressMask | KeyReleaseMask |
+                    PointerMotionMask | ButtonPressMask | StructureNotifyMask;
 
     Visual* visual = DefaultVisual(display_, screen);
     int depth = DefaultDepth(display_, screen);
@@ -187,7 +216,7 @@ bool Framebuffer::try_x11() {
             XSetWindowAttributes bwa{};
             bwa.override_redirect = True;
             bwa.background_pixel = 0;
-            bwa.event_mask = ExposureMask;
+            bwa.event_mask = ExposureMask | PointerMotionMask | ButtonPressMask;
             Window bw = XCreateWindow(display_, root,
                                       screens[i].x_org, screens[i].y_org,
                                       screens[i].width, screens[i].height, 0,
@@ -301,13 +330,21 @@ bool Framebuffer::try_x11() {
     backend_ = Backend::x11;
     return true;
 }
+#endif // USE_X11
 
 // ---------------------------------------------------------------------------
 // Construction / Destruction
 // ---------------------------------------------------------------------------
 
 Framebuffer::Framebuffer() {
-    if (!try_x11()) {
+#ifdef USE_WAYLAND
+    bool primary_ok = try_wayland();
+#elif defined(USE_X11)
+    bool primary_ok = try_x11();
+#else
+    bool primary_ok = false;
+#endif
+    if (!primary_ok) {
         if (!try_drm()) {
             if (!try_fbdev()) {
                 std::exit(1);
@@ -355,6 +392,13 @@ void Framebuffer::write_row(int y, const uint32_t* pixels, int count) {
 // ---------------------------------------------------------------------------
 
 void Framebuffer::present() {
+#ifdef USE_WAYLAND
+    if (backend_ == Backend::wayland && wl_) {
+        wl_->present();
+        return;
+    }
+#endif
+#ifdef USE_X11
     if (backend_ == Backend::x11 && ximg_) {
         int dx = (screen_w_ - width_) / 2;
         int dy = (screen_h_ - height_) / 2;
@@ -366,6 +410,7 @@ void Framebuffer::present() {
         }
         XFlush(display_);
     }
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -373,6 +418,12 @@ void Framebuffer::present() {
 // ---------------------------------------------------------------------------
 
 bool Framebuffer::handle_events(InputManager& input) {
+#ifdef USE_WAYLAND
+    if (backend_ == Backend::wayland && wl_) {
+        return wl_->handle_events(input);
+    }
+#endif
+#ifdef USE_X11
     if (backend_ == Backend::x11) {
         while (XPending(display_)) {
             XEvent ev;
@@ -381,14 +432,18 @@ bool Framebuffer::handle_events(InputManager& input) {
             switch (ev.type) {
             case KeyPress: {
                 KeySym ks = XLookupKeysym(&ev.xkey, 0);
-                input.on_event(ks, true);
+                input.on_event(static_cast<KeySymbol>(ks), true);
                 break;
             }
             case KeyRelease: {
                 KeySym ks = XLookupKeysym(&ev.xkey, 0);
-                input.on_event(ks, false);
+                input.on_event(static_cast<KeySymbol>(ks), false);
                 break;
             }
+            case MotionNotify:
+            case ButtonPress:
+                input.on_pointer_activity();
+                break;
             case Expose:
                 present();
                 break;
@@ -398,6 +453,7 @@ bool Framebuffer::handle_events(InputManager& input) {
         }
         return true;
     }
+#endif
 
     // DRM / fbdev — read stdin for ESC
     char ch = 0;
@@ -411,7 +467,52 @@ bool Framebuffer::handle_events(InputManager& input) {
 // Multi-monitor blackout
 // ---------------------------------------------------------------------------
 
+size_t Framebuffer::num_blackouts() const {
+#ifdef USE_WAYLAND
+    if (backend_ == Backend::wayland && wl_)
+        return wl_->num_blackouts();
+#endif
+#ifdef USE_X11
+    if (backend_ == Backend::x11)
+        return blackout_wins_.size();
+#endif
+    return 0;
+}
+
+int Framebuffer::blackout_width(int idx) const {
+#ifdef USE_WAYLAND
+    if (backend_ == Backend::wayland && wl_)
+        return wl_->blackout_width(idx);
+#endif
+#ifdef USE_X11
+    if (backend_ == Backend::x11 && idx >= 0 &&
+        static_cast<size_t>(idx) < blackout_wins_.size())
+        return blackout_wins_[static_cast<size_t>(idx)].width;
+#endif
+    return 0;
+}
+
+int Framebuffer::blackout_height(int idx) const {
+#ifdef USE_WAYLAND
+    if (backend_ == Backend::wayland && wl_)
+        return wl_->blackout_height(idx);
+#endif
+#ifdef USE_X11
+    if (backend_ == Backend::x11 && idx >= 0 &&
+        static_cast<size_t>(idx) < blackout_wins_.size())
+        return blackout_wins_[static_cast<size_t>(idx)].height;
+#endif
+    return 0;
+}
+
 void Framebuffer::blackout_other_windows(bool enable) {
+#ifdef USE_WAYLAND
+    if (backend_ == Backend::wayland && wl_) {
+        wl_->blackout_other_windows(enable);
+        return;
+    }
+#endif
+#ifdef USE_X11
     if (backend_ != Backend::x11) return;
     if (blackout_wins_.empty()) return;
 
@@ -425,15 +526,36 @@ void Framebuffer::blackout_other_windows(bool enable) {
         }
     }
     XFlush(display_);
+#endif
 }
 
 uint32_t* Framebuffer::blackout_pixels(int idx) {
-    return reinterpret_cast<uint32_t*>(blackout_wins_[idx].buffer);
+#ifdef USE_WAYLAND
+    if (backend_ == Backend::wayland && wl_)
+        return wl_->blackout_pixels(idx);
+#endif
+#ifdef USE_X11
+    if (backend_ == Backend::x11 && idx >= 0 &&
+        static_cast<size_t>(idx) < blackout_wins_.size())
+        return reinterpret_cast<uint32_t*>(blackout_wins_[static_cast<size_t>(idx)].buffer);
+#endif
+    (void)idx;
+    return nullptr;
 }
 
 void Framebuffer::present_blackout(int idx) {
-    auto& bw = blackout_wins_[idx];
-    if (backend_ == Backend::x11 && bw.ximg) {
+#ifdef USE_WAYLAND
+    if (backend_ == Backend::wayland && wl_) {
+        wl_->present_blackout(idx);
+        return;
+    }
+#endif
+#ifdef USE_X11
+    if (backend_ != Backend::x11 || idx < 0 ||
+        static_cast<size_t>(idx) >= blackout_wins_.size())
+        return;
+    auto& bw = blackout_wins_[static_cast<size_t>(idx)];
+    if (bw.ximg) {
         if (bw.shminfo.shmaddr) {
             // Copy buffer contents to SHM segment if it was allocated
             std::memcpy(bw.shminfo.shmaddr, bw.buffer, bw.width * bw.height * 4);
@@ -444,6 +566,7 @@ void Framebuffer::present_blackout(int idx) {
                       bw.width, bw.height);
         }
     }
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -451,6 +574,19 @@ void Framebuffer::present_blackout(int idx) {
 // ---------------------------------------------------------------------------
 
 void Framebuffer::cleanup() {
+#ifdef USE_WAYLAND
+    if (backend_ == Backend::wayland) {
+        if (wl_) {
+            wl_->cleanup();
+            wl_.reset();
+        }
+        mapped_ = nullptr;
+        backend_ = Backend::none;
+        return;
+    }
+#endif
+
+#ifdef USE_X11
     if (backend_ == Backend::x11) {
         XUngrabKeyboard(display_, CurrentTime);
         for (auto& bw : blackout_wins_) {
@@ -493,6 +629,7 @@ void Framebuffer::cleanup() {
         if (display_) XCloseDisplay(display_);
         return;
     }
+#endif
 
     if (saved_crtc_ && fd_ >= 0) {
         ::drmModeSetCrtc(fd_, saved_crtc_->crtc_id, saved_crtc_->buffer_id,

@@ -5,7 +5,7 @@
 #include <random>
 #include <string>
 
-#include <X11/Xlib.h>
+#include "ui/key_symbol.hpp"
 
 #ifndef PASSWORD
 #define PASSWORD "world90s"
@@ -32,7 +32,7 @@ public:
     bool active() const { return state_ != State::INACTIVE; }
     bool exit_requested() const { return exit_requested_; }
 
-    bool handle_key(KeySym ks);
+    bool handle_key(KeySymbol ks);
     void update(float dt);
 
     uint32_t overlay_color() const;
@@ -55,7 +55,7 @@ private:
     std::chrono::steady_clock::time_point last_attempt_time_;
     std::mt19937 rng_{std::random_device{}()};
 
-    KeySym pending_key_ = static_cast<KeySym>(0);
+    KeySymbol pending_key_ = KEY_NONE;
 
     static constexpr float FLASH_DURATION = 0.03f;
     static constexpr float SUCCESS_DURATION = 0.5f;

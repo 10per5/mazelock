@@ -5,8 +5,6 @@
 #include <chrono>
 #include <cstring>
 
-#include <X11/keysym.h>
-
 static bool ct_equal(const std::string& a, const char* b) {
     size_t len = std::strlen(b);
     if (a.size() != len) return false;
@@ -27,7 +25,7 @@ void PasswordOverlay::activate() {
     flash_remaining_ = 0.0f;
     wait_remaining_ = 0.0f;
     exit_requested_ = false;
-    pending_key_ = static_cast<KeySym>(0);
+    pending_key_ = KEY_NONE;
 }
 
 void PasswordOverlay::deactivate() {
@@ -36,10 +34,10 @@ void PasswordOverlay::deactivate() {
     flash_remaining_ = 0.0f;
     wait_remaining_ = 0.0f;
     exit_requested_ = false;
-    pending_key_ = static_cast<KeySym>(0);
+    pending_key_ = KEY_NONE;
 }
 
-bool PasswordOverlay::handle_key(KeySym ks) {
+bool PasswordOverlay::handle_key(KeySymbol ks) {
     if (state_ == State::INACTIVE ||
         state_ == State::FLASH_SUCCESS)
         return false;
@@ -53,12 +51,12 @@ bool PasswordOverlay::handle_key(KeySym ks) {
         return true;
     }
 
-    if (ks == XK_Escape) {
+    if (ks == KEY_ESCAPE) {
         deactivate();
         return true;
     }
 
-    if (ks == XK_Return || ks == XK_KP_Enter) {
+    if (ks == KEY_RETURN || ks == KEY_KP_ENTER) {
         auto now = std::chrono::steady_clock::now();
 
         // Reset counter after prolonged inactivity
@@ -83,7 +81,7 @@ bool PasswordOverlay::handle_key(KeySym ks) {
         return true;
     }
 
-    if (ks == XK_BackSpace) {
+    if (ks == KEY_BACKSPACE) {
         if (!buffer_.empty())
             buffer_.pop_back();
         state_ = State::FLASH_BACKSPACE;
@@ -91,7 +89,7 @@ bool PasswordOverlay::handle_key(KeySym ks) {
         return true;
     }
 
-    if (ks >= XK_space && ks <= XK_asciitilde) {
+    if (ks >= KEY_SPACE && ks <= KEY_ASCII_TILDE) {
         if (buffer_.size() >= PASSWORD_MAX)
             return true;
         char c = static_cast<char>(ks & 0x7F);
@@ -119,7 +117,7 @@ void PasswordOverlay::update(float dt) {
             } else {
                 ++bad_attempts_;
                 state_ = State::FLASH_FAILED;
-                flash_remaining_ = (pending_key_ != static_cast<KeySym>(0))
+                flash_remaining_ = (pending_key_ != KEY_NONE)
                                    ? 0.01f
                                    : FAILED_DURATION;
             }
@@ -142,9 +140,9 @@ void PasswordOverlay::update(float dt) {
             case State::FLASH_FAILED:
                 buffer_.clear();
                 state_ = State::TYPING;
-                if (pending_key_ != static_cast<KeySym>(0)) {
+                if (pending_key_ != KEY_NONE) {
                     handle_key(pending_key_);
-                    pending_key_ = static_cast<KeySym>(0);
+                    pending_key_ = KEY_NONE;
                 }
                 break;
             default:

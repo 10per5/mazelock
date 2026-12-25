@@ -3,8 +3,7 @@
 #include <chrono>
 #include <vector>
 
-#include <X11/Xlib.h>
-#include <X11/keysym.h>
+#include "ui/key_symbol.hpp"
 
 struct KeyState {
     bool f1_pressed = false;
@@ -17,10 +16,12 @@ struct KeyState {
 
 class InputManager {
 public:
-    void on_event(KeySym ks, bool press);
+    void on_event(KeySymbol ks, bool press);
+    void on_pointer_activity();
 
     const KeyState& state();
-    KeySym consume_press();
+    KeySymbol consume_press();
+    bool consume_activity();
 
     void reset_state();
     void reset_f11_combo();
@@ -28,7 +29,8 @@ public:
 
 private:
     KeyState state_;
-    std::vector<KeySym> press_queue_;
+    std::vector<KeySymbol> press_queue_;
+    bool activity_ = false;
     std::chrono::steady_clock::time_point last_f11_time_;
     std::chrono::steady_clock::time_point last_f10_time_;
     int f11_combo_state_ = 0;

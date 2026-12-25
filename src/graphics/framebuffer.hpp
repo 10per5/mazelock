@@ -1,20 +1,26 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <vector>
 
+#ifdef USE_X11
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/XShm.h>
+#endif
 
 #include <xf86drm.h>
 #include <xf86drmMode.h>
 
 class InputManager;
+#ifdef USE_WAYLAND
+class WaylandBackend;
+#endif
 
 class Framebuffer {
-    enum class Backend { none, x11, drm, fbdev };
+    enum class Backend { none, x11, wayland, drm, fbdev };
     Backend backend_{Backend::none};
 
     // Shared members
@@ -32,6 +38,12 @@ class Framebuffer {
     drmModeCrtcPtr saved_crtc_ = nullptr;
     drmModeModeInfo mode_{};
 
+#ifdef USE_WAYLAND
+    // Wayland members
+    std::unique_ptr<WaylandBackend> wl_;
+#endif
+
+#ifdef USE_X11
     // X11 members
     Display* display_ = nullptr;
     Window window_ = 0;
@@ -51,11 +63,17 @@ class Framebuffer {
         GC gc = nullptr;
     };
     std::vector<BlackoutWin> blackout_wins_;
+#endif
 
     std::pair<int, int> drm_find_connector_crtc(int drm_fd);
     bool try_drm();
     bool try_fbdev();
+#ifdef USE_X11
     bool try_x11();
+#endif
+#ifdef USE_WAYLAND
+    bool try_wayland();
+#endif
     void cleanup();
 
 public:
@@ -82,9 +100,9 @@ public:
     void blackout_other_windows(bool enable);
 
     // Multi-monitor blackout rendering
-    size_t num_blackouts() const { return blackout_wins_.size(); }
-    int  blackout_width(int idx)  const { return blackout_wins_[idx].width; }
-    int  blackout_height(int idx) const { return blackout_wins_[idx].height; }
+    size_t num_blackouts() const;
+    int  blackout_width(int idx) const;
+    int  blackout_height(int idx) const;
     uint32_t* blackout_pixels(int idx);
     void present_blackout(int idx);
 };

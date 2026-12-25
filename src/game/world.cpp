@@ -74,6 +74,7 @@ void World::run() {
 
     auto last_time = std::chrono::high_resolution_clock::now();
     auto idle_start = last_time;
+    auto screensaver_start = std::chrono::steady_clock::now();
 
     bool running = true;
 
@@ -112,13 +113,28 @@ void World::run() {
         // ---- Event polling ----
         if (!fb_->handle_events(input_mgr_)) break;
 
+        // ---- Early non-password exit ----
+        // Any keyboard or pointer activity shortly after the screensaver
+        // starts dismisses it immediately without asking for a password.
+        {
+            constexpr float EARLY_EXIT_WINDOW = 15.0f;
+            bool active = input_mgr_.consume_activity();
+            float elapsed = std::chrono::duration<float>(
+                std::chrono::steady_clock::now() - screensaver_start).count();
+            if (active && elapsed < EARLY_EXIT_WINDOW) {
+                g_logger->debug("[WORLD] early exit after %.2fs due to input activity", elapsed);
+                running = false;
+                break;
+            }
+        }
+
         // ---- Key queue processing ----
         {
-            KeySym press_ks;
-            while ((press_ks = input_mgr_.consume_press()) != NoSymbol) {
+            KeySymbol press_ks;
+            while ((press_ks = input_mgr_.consume_press()) != KEY_NONE) {
                 auto st = state_machine_.state();
                 if (st == GameStateMachine::State::RUNNING &&
-                    ((press_ks >= XK_space && press_ks <= XK_asciitilde) || press_ks == XK_Escape)) {
+                    ((press_ks >= KEY_SPACE && press_ks <= KEY_ASCII_TILDE) || press_ks == KEY_ESCAPE)) {
                     if (cfg_.no_password()) {
                         running = false;
                         break;
@@ -126,14 +142,14 @@ void World::run() {
                     state_machine_.lock();
                     lock_escape_cooldown_ = 30; // ~500ms at 60fps
                     pw_overlay_->activate();
-                    if (press_ks != XK_Escape)
+                    if (press_ks != KEY_ESCAPE)
                         pw_overlay_->handle_key(press_ks);
                     player_->enable_autowalk();
                     idle_start = now;
                 } else if (st == GameStateMachine::State::LOCKED) {
                     // Debounce Escape via frame cooldown — key repeat
                     // fires ~30ms apart, so ignore for ~500ms
-                    if (press_ks != XK_Escape || lock_escape_cooldown_ <= 0)
+                    if (press_ks != KEY_ESCAPE || lock_escape_cooldown_ <= 0)
                         pw_overlay_->handle_key(press_ks);
                     idle_start = now;
                 }
