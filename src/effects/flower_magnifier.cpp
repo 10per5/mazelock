@@ -6,21 +6,11 @@
 #include "graphics/texture_manager.hpp"
 #include "graphics/texture.hpp"
 
+#include "cfg/constants.hpp"
+#include "util/rng.hpp"
+
 #include <algorithm>
 #include <cmath>
-#include <random>
-
-static std::mt19937 rng{std::random_device{}()};
-
-static int rand_int(int lo, int hi) {
-    return std::uniform_int_distribution<int>(lo, hi)(rng);
-}
-
-static float rand_float(float lo, float hi) {
-    return std::uniform_real_distribution<float>(lo, hi)(rng);
-}
-
-static constexpr float TAU = 6.28318530718f;
 
 static uint32_t blend_rgb(uint32_t a, uint32_t b, float t) {
     int ar, ag, ab, br, bg, bb;
@@ -133,23 +123,23 @@ void FlowerMagnifierEffect::init_scene() {
             p.x = margin + (i + 0.5f) *
                                (static_cast<float>(CACHE_W) - 2.0f * margin) /
                                static_cast<float>(count) +
-                  rand_float(-11.0f, 11.0f);
+                  util::rand_float(-11.0f, 11.0f);
             p.x = std::clamp(p.x, 8.0f, static_cast<float>(CACHE_W - 8));
-            p.base_y = rand_float(y_min, y_max);
-            p.height = rand_float(h_min, h_max);
-            p.scale = rand_float(s_min, s_max);
-            p.species = rand_int(0, textures_.flower_count() - 1);
-            p.sway_phase = rand_float(0.0f, TAU);
-            p.sway_speed = rand_float(0.55f, 1.15f);
-            p.sway_amp = rand_float(2.5f, 6.5f) * (0.6f + 0.4f * p.scale);
+            p.base_y = util::rand_float(y_min, y_max);
+            p.height = util::rand_float(h_min, h_max);
+            p.scale = util::rand_float(s_min, s_max);
+            p.species = util::rand_int(0, textures_.flower_count() - 1);
+            p.sway_phase = util::rand_float(0.0f, TAU);
+            p.sway_speed = util::rand_float(0.55f, 1.15f);
+            p.sway_amp = util::rand_float(2.5f, 6.5f) * (0.6f + 0.4f * p.scale);
             // A third of the flowers start the year already grown and mostly
             // open so the very first frame has some full blooms on display;
             // the rest sprout and bloom over the first spring.
-            if (rand_int(0, 2) == 0)
-                p.life_offset = rand_float(0.80f, 0.98f);
+            if (util::rand_int(0, 2) == 0)
+                p.life_offset = util::rand_float(0.80f, 0.98f);
             else
-                p.life_offset = rand_float(-0.28f, 0.28f);
-            p.leaf_phase = rand_float(0.0f, TAU);
+                p.life_offset = util::rand_float(-0.28f, 0.28f);
+            p.leaf_phase = util::rand_float(0.0f, TAU);
             plants_.push_back(p);
         }
     };
@@ -171,9 +161,9 @@ void FlowerMagnifierEffect::init_scene() {
 
     clouds_.clear();
     for (int i = 0; i < 4; ++i) {
-        clouds_.push_back({rand_float(0.0f, static_cast<float>(CACHE_W)),
-                           rand_float(18.0f, 76.0f), rand_float(2.0f, 6.0f),
-                           rand_float(0.7f, 1.35f)});
+        clouds_.push_back({util::rand_float(0.0f, static_cast<float>(CACHE_W)),
+                           util::rand_float(18.0f, 76.0f), util::rand_float(2.0f, 6.0f),
+                           util::rand_float(0.7f, 1.35f)});
     }
 
     // Vines: climbing strands on each side plus hanging enredaderas entering
@@ -184,18 +174,18 @@ void FlowerMagnifierEffect::init_scene() {
             Vine v;
             v.kind = 0;
             v.dir = left ? 1.0f : -1.0f;
-            float edge_off = rand_float(1.0f, 26.0f);
+            float edge_off = util::rand_float(1.0f, 26.0f);
             v.base_x = left ? edge_off
                             : static_cast<float>(CACHE_W) - edge_off;
-            v.base_y = static_cast<float>(CACHE_H) + rand_float(-2.0f, 6.0f);
-            v.length = rand_float(150.0f, 232.0f);
-            v.drift = rand_float(2.0f, 16.0f);
-            v.amp = rand_float(4.0f, 12.0f);
-            v.freq = rand_float(0.55f, 1.25f);
-            v.phase = rand_float(0.0f, TAU);
-            v.delay = rand_float(0.0f, 0.42f);
-            v.thickness = rand_float(1.3f, 2.4f);
-            v.seed = rand_float(0.0f, 1000.0f);
+            v.base_y = static_cast<float>(CACHE_H) + util::rand_float(-2.0f, 6.0f);
+            v.length = util::rand_float(150.0f, 232.0f);
+            v.drift = util::rand_float(2.0f, 16.0f);
+            v.amp = util::rand_float(4.0f, 12.0f);
+            v.freq = util::rand_float(0.55f, 1.25f);
+            v.phase = util::rand_float(0.0f, TAU);
+            v.delay = util::rand_float(0.0f, 0.42f);
+            v.thickness = util::rand_float(1.3f, 2.4f);
+            v.seed = util::rand_float(0.0f, 1000.0f);
             vines_.push_back(v);
         }
 
@@ -206,16 +196,16 @@ void FlowerMagnifierEffect::init_scene() {
             v.dir = left ? -1.0f : 1.0f;
             float base = left ? 12.0f + i * 12.0f
                               : static_cast<float>(CACHE_W) - 12.0f - i * 12.0f;
-            v.base_x = std::clamp(base + rand_float(-3.0f, 3.0f), 4.0f,
+            v.base_x = std::clamp(base + util::rand_float(-3.0f, 3.0f), 4.0f,
                                   static_cast<float>(CACHE_W - 4));
             v.base_y = -3.0f;
-            v.length = rand_float(38.0f, 112.0f);
-            v.amp = rand_float(4.0f, 11.0f);
-            v.freq = rand_float(0.55f, 1.25f);
-            v.phase = rand_float(0.0f, TAU);
-            v.delay = rand_float(0.05f, 0.38f);
-            v.thickness = rand_float(1.1f, 2.0f);
-            v.seed = rand_float(0.0f, 1000.0f);
+            v.length = util::rand_float(38.0f, 112.0f);
+            v.amp = util::rand_float(4.0f, 11.0f);
+            v.freq = util::rand_float(0.55f, 1.25f);
+            v.phase = util::rand_float(0.0f, TAU);
+            v.delay = util::rand_float(0.05f, 0.38f);
+            v.thickness = util::rand_float(1.1f, 2.0f);
+            v.seed = util::rand_float(0.0f, 1000.0f);
             vines_.push_back(v);
         }
     };
@@ -920,14 +910,14 @@ void FlowerMagnifierEffect::init_particles() {
     for (int i = 0; i < 28; ++i) {
         Particle p;
         p.kind = 0;
-        p.x = rand_float(0.0f, CACHE_W);
-        p.y = rand_float(0.0f, CACHE_H);
-        p.vx = rand_float(14.0f, 30.0f);
-        p.vy = rand_float(5.0f, 12.0f);
-        p.phase = rand_float(0.0f, TAU);
-        p.spin = rand_float(1.4f, 3.0f);
-        p.size = rand_float(1.5f, 2.8f);
-        p.color = petal_cols[rand_int(0, 3)];
+        p.x = util::rand_float(0.0f, CACHE_W);
+        p.y = util::rand_float(0.0f, CACHE_H);
+        p.vx = util::rand_float(14.0f, 30.0f);
+        p.vy = util::rand_float(5.0f, 12.0f);
+        p.phase = util::rand_float(0.0f, TAU);
+        p.spin = util::rand_float(1.4f, 3.0f);
+        p.size = util::rand_float(1.5f, 2.8f);
+        p.color = petal_cols[util::rand_int(0, 3)];
         particles_.push_back(p);
     }
     const uint32_t leaf_cols[] = {
@@ -936,26 +926,26 @@ void FlowerMagnifierEffect::init_particles() {
     for (int i = 0; i < 22; ++i) {
         Particle p;
         p.kind = 1;
-        p.x = rand_float(0.0f, CACHE_W);
-        p.y = rand_float(0.0f, CACHE_H);
-        p.vx = rand_float(8.0f, 22.0f);
-        p.vy = rand_float(11.0f, 22.0f);
-        p.phase = rand_float(0.0f, TAU);
-        p.spin = rand_float(1.0f, 2.4f);
-        p.size = rand_float(2.6f, 4.4f);
-        p.color = leaf_cols[rand_int(0, 3)];
+        p.x = util::rand_float(0.0f, CACHE_W);
+        p.y = util::rand_float(0.0f, CACHE_H);
+        p.vx = util::rand_float(8.0f, 22.0f);
+        p.vy = util::rand_float(11.0f, 22.0f);
+        p.phase = util::rand_float(0.0f, TAU);
+        p.spin = util::rand_float(1.0f, 2.4f);
+        p.size = util::rand_float(2.6f, 4.4f);
+        p.color = leaf_cols[util::rand_int(0, 3)];
         particles_.push_back(p);
     }
     for (int i = 0; i < 90; ++i) {
         Particle p;
         p.kind = 2;
-        p.x = rand_float(0.0f, CACHE_W);
-        p.y = rand_float(0.0f, CACHE_H);
-        p.vx = rand_float(-5.0f, 9.0f);
-        p.vy = rand_float(10.0f, 25.0f);
-        p.phase = rand_float(0.0f, TAU);
-        p.spin = rand_float(0.5f, 1.5f);
-        p.size = rand_float(0.8f, 2.1f);
+        p.x = util::rand_float(0.0f, CACHE_W);
+        p.y = util::rand_float(0.0f, CACHE_H);
+        p.vx = util::rand_float(-5.0f, 9.0f);
+        p.vy = util::rand_float(10.0f, 25.0f);
+        p.phase = util::rand_float(0.0f, TAU);
+        p.spin = util::rand_float(0.5f, 1.5f);
+        p.size = util::rand_float(0.8f, 2.1f);
         p.color = (i % 2 == 0) ? px::rgb(250, 252, 255)
                                : px::rgb(210, 230, 248);
         particles_.push_back(p);
@@ -969,18 +959,18 @@ void FlowerMagnifierEffect::update_particles(float dt) {
             p.y += (p.vy + std::cos(time_ * 1.7f + p.phase) * 3.0f) * dt;
             if (p.x > CACHE_W + 8) {
                 p.x = -8.0f;
-                p.y = rand_float(-10.0f, CACHE_H * 0.8f);
+                p.y = util::rand_float(-10.0f, CACHE_H * 0.8f);
             }
             if (p.y > CACHE_H + 6) {
                 p.y = -6.0f;
-                p.x = rand_float(-10.0f, CACHE_W);
+                p.x = util::rand_float(-10.0f, CACHE_W);
             }
         } else if (p.kind == 1) {
             p.x += (p.vx + std::sin(time_ * 1.6f + p.phase) * 10.0f) * dt;
             p.y += p.vy * dt;
             if (p.y > CACHE_H + 10) {
                 p.y = -10.0f;
-                p.x = rand_float(-10.0f, CACHE_W);
+                p.x = util::rand_float(-10.0f, CACHE_W);
             }
             if (p.x > CACHE_W + 12) p.x = -12.0f;
             else if (p.x < -12) p.x = CACHE_W + 12.0f;
@@ -989,7 +979,7 @@ void FlowerMagnifierEffect::update_particles(float dt) {
             p.y += p.vy * dt;
             if (p.y > CACHE_H + 4) {
                 p.y = -4.0f;
-                p.x = rand_float(0.0f, CACHE_W);
+                p.x = util::rand_float(0.0f, CACHE_W);
             }
             if (p.x > CACHE_W + 4) p.x = -4.0f;
             else if (p.x < -4) p.x = CACHE_W + 4.0f;
@@ -1111,7 +1101,7 @@ void FlowerMagnifierEffect::bug_hop(int dx_dir, int dy_dir) {
         bug_.plant = start;
         bug_.jumping = false;
         bug_.cooldown = 0.0f;
-        bug_.phase = rand_float(0.0f, TAU);
+        bug_.phase = util::rand_float(0.0f, TAU);
         plant_head(plants_[static_cast<size_t>(start)], bug_.x, bug_.y);
     }
 
@@ -1340,15 +1330,15 @@ void FlowerMagnifierEffect::cut_at(float cx, float cy) {
     uint32_t pc = petal_cols[p.species % 8];
     for (int k = 0; k < 15; ++k) {
         Burst b;
-        b.x = hx + rand_float(-4.0f, 4.0f);
-        b.y = hy + rand_float(-4.0f, 4.0f);
-        float ang = rand_float(-3.14159f, 3.14159f);
-        float spd = rand_float(22.0f, 68.0f);
+        b.x = hx + util::rand_float(-4.0f, 4.0f);
+        b.y = hy + util::rand_float(-4.0f, 4.0f);
+        float ang = util::rand_float(-3.14159f, 3.14159f);
+        float spd = util::rand_float(22.0f, 68.0f);
         b.vx = std::cos(ang) * spd;
         b.vy = std::sin(ang) * spd - 18.0f;
-        b.max_life = rand_float(0.45f, 0.85f);
+        b.max_life = util::rand_float(0.45f, 0.85f);
         b.life = b.max_life;
-        b.size = rand_float(1.2f, 2.6f);
+        b.size = util::rand_float(1.2f, 2.6f);
         b.color = (k % 4 == 3) ? px::rgb(88, 156, 68) : pc;
         bursts_.push_back(b);
     }
@@ -1357,35 +1347,35 @@ void FlowerMagnifierEffect::cut_at(float cx, float cy) {
     // base and nearby new shoots can spring up too.
     int species = p.species;
     for (int tries = 0; tries < 4; ++tries) {
-        int s = rand_int(0, textures_.flower_count() - 1);
+        int s = util::rand_int(0, textures_.flower_count() - 1);
         if (s != species) { species = s; break; }
     }
     const float base_x = p.x;
     const float base_y = p.base_y;
     const float base_h = p.height;
     const float base_s = p.scale;
-    const float base_life = rand_float(0.55f, 0.85f);
+    const float base_life = util::rand_float(0.55f, 0.85f);
     p.species = species;
     p.grow_anim = 0.0f;
-    p.sway_phase = rand_float(0.0f, TAU);
-    p.leaf_phase = rand_float(0.0f, TAU);
+    p.sway_phase = util::rand_float(0.0f, TAU);
+    p.leaf_phase = util::rand_float(0.0f, TAU);
     p.life_offset = base_life;
 
     constexpr size_t MAX_PLANTS = 26;
-    int extra = rand_int(1, 2);
+    int extra = util::rand_int(1, 2);
     for (int k = 0; k < extra && plants_.size() < MAX_PLANTS; ++k) {
         Plant np;
-        np.x = std::clamp(base_x + (k == 0 ? -1.0f : 1.0f) * rand_float(10.0f, 24.0f),
+        np.x = std::clamp(base_x + (k == 0 ? -1.0f : 1.0f) * util::rand_float(10.0f, 24.0f),
                           10.0f, static_cast<float>(CACHE_W - 10));
-        np.base_y = std::clamp(base_y + rand_float(-10.0f, 10.0f), 146.0f, 210.0f);
-        np.height = base_h * rand_float(0.75f, 0.95f);
-        np.scale = base_s * rand_float(0.78f, 0.95f);
-        np.species = rand_int(0, textures_.flower_count() - 1);
-        np.sway_phase = rand_float(0.0f, TAU);
-        np.sway_speed = rand_float(0.55f, 1.15f);
-        np.sway_amp = rand_float(2.0f, 5.5f) * (0.6f + 0.4f * np.scale);
-        np.life_offset = base_life + rand_float(-0.12f, 0.12f);
-        np.leaf_phase = rand_float(0.0f, TAU);
+        np.base_y = std::clamp(base_y + util::rand_float(-10.0f, 10.0f), 146.0f, 210.0f);
+        np.height = base_h * util::rand_float(0.75f, 0.95f);
+        np.scale = base_s * util::rand_float(0.78f, 0.95f);
+        np.species = util::rand_int(0, textures_.flower_count() - 1);
+        np.sway_phase = util::rand_float(0.0f, TAU);
+        np.sway_speed = util::rand_float(0.55f, 1.15f);
+        np.sway_amp = util::rand_float(2.0f, 5.5f) * (0.6f + 0.4f * np.scale);
+        np.life_offset = base_life + util::rand_float(-0.12f, 0.12f);
+        np.leaf_phase = util::rand_float(0.0f, TAU);
         np.grow_anim = 0.0f;
         plants_.push_back(np);
     }
@@ -1436,8 +1426,8 @@ void FlowerMagnifierEffect::cut_vine_at(float cx, float cy) {
 
     Vine& v = vines_[static_cast<size_t>(best)];
     v.regrow = 0.0f;
-    v.phase = rand_float(0.0f, TAU);
-    v.seed = rand_float(0.0f, 1000.0f);
+    v.phase = util::rand_float(0.0f, TAU);
+    v.seed = util::rand_float(0.0f, 1000.0f);
 
     auto w = season_weights();
     const uint32_t base_c = season_mix(w, px::rgb(78, 156, 64),
@@ -1447,15 +1437,15 @@ void FlowerMagnifierEffect::cut_vine_at(float cx, float cy) {
     const uint32_t light_c = px::shade(base_c, 1.25f);
     for (int k = 0; k < 14; ++k) {
         Burst b;
-        b.x = best_x + rand_float(-2.0f, 2.0f);
-        b.y = best_y + rand_float(-2.0f, 2.0f);
-        float ang = rand_float(-3.14159f, 3.14159f);
-        float spd = rand_float(18.0f, 58.0f);
+        b.x = best_x + util::rand_float(-2.0f, 2.0f);
+        b.y = best_y + util::rand_float(-2.0f, 2.0f);
+        float ang = util::rand_float(-3.14159f, 3.14159f);
+        float spd = util::rand_float(18.0f, 58.0f);
         b.vx = std::cos(ang) * spd;
         b.vy = std::sin(ang) * spd - 14.0f;
-        b.max_life = rand_float(0.4f, 0.75f);
+        b.max_life = util::rand_float(0.4f, 0.75f);
         b.life = b.max_life;
-        b.size = rand_float(1.1f, 2.3f);
+        b.size = util::rand_float(1.1f, 2.3f);
         b.color = (k % 3 == 0) ? light_c : base_c;
         bursts_.push_back(b);
     }

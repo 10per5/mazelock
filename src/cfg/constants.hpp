@@ -5,12 +5,14 @@
 
 constexpr float PI = 3.14159265358979f;
 constexpr float PI_2 = 1.57079632679f;
+constexpr float TAU = 6.28318530718f;
 
 // Display content / effect names
 inline constexpr std::string_view EFFECT_RANDOM = "random";
 inline constexpr std::string_view EFFECT_MAZE   = "maze";
 inline constexpr std::string_view EFFECT_PIPE   = "pipe";
 inline constexpr std::string_view EFFECT_FISH   = "fish";
+inline constexpr const char* EFFECT_FISH_TITLE  = "Fish Aquarium";
 inline constexpr std::string_view EFFECT_FLOWER = "flower";
 inline constexpr std::string_view EFFECT_NONE   = "none";
 

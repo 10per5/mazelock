@@ -2,16 +2,12 @@
 #include "pixel_art.hpp"
 #include "ui/game_keys.hpp"
 
+#include "cfg/constants.hpp"
+#include "util/rng.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <random>
-
-static std::mt19937 rng{std::random_device{}()};
-
-static int rand_int(int lo, int hi) {
-    return std::uniform_int_distribution<int>(lo, hi)(rng);
-}
 
 static constexpr uint32_t UNDRAW_COLOR = 0xFFFFAA00;
 
@@ -33,10 +29,10 @@ int PipeEffect::cell_y0(int gy) const { return gy * cache_h_ / grid_h_; }
 int PipeEffect::cell_y1(int gy) const { return (gy + 1) * cache_h_ / grid_h_; }
 
 PipeEffect::PipeEffect() {
-    current_color_ = PALETTE[rand_int(0, 7)];
+    current_color_ = PALETTE[util::rand_int(0, 7)];
     tip_gx_ = 0;
     tip_gy_ = 0;
-    tip_dir_ = static_cast<Dir>(rand_int(0, 3));
+    tip_dir_ = static_cast<Dir>(util::rand_int(0, 3));
 }
 
 bool PipeEffect::handles_key(KeySymbol ks) const {
@@ -57,16 +53,16 @@ void PipeEffect::on_key(KeySymbol ks, bool press) {
 
 bool PipeEffect::respawn_tip() {
     for (int attempt = 0; attempt < 200; ++attempt) {
-        int gx = rand_int(1, std::max(1, grid_w_ - 2));
-        int gy = rand_int(1, std::max(1, grid_h_ - 2));
-        Dir d = static_cast<Dir>(rand_int(0, 3));
+        int gx = util::rand_int(1, std::max(1, grid_w_ - 2));
+        int gy = util::rand_int(1, std::max(1, grid_h_ - 2));
+        Dir d = static_cast<Dir>(util::rand_int(0, 3));
         int nx = gx + grid_x(d);
         int ny = gy + grid_y(d);
         if (nx < 0 || nx >= grid_w_ || ny < 0 || ny >= grid_h_) continue;
         if (occupied(nx, ny, d) || occupied(nx, ny, opposite(d))) continue;
         int idx = gy * grid_w_ + gx;
         if (occ_[idx] != 0) continue;
-        current_color_ = PALETTE[rand_int(0, 7)];
+        current_color_ = PALETTE[util::rand_int(0, 7)];
         occ_[idx] |= static_cast<uint8_t>(bit(d));
         cell_color_[idx] = current_color_;
         segments_.push_back({gx, gy, d, current_color_});
@@ -106,11 +102,11 @@ void PipeEffect::seed_chain() {
 
     tip_gx_ = grid_w_ / 2;
     tip_gy_ = grid_h_ / 2;
-    tip_dir_ = static_cast<Dir>(rand_int(0, 3));
+    tip_dir_ = static_cast<Dir>(util::rand_int(0, 3));
 
     Dir d = tip_dir_;
     int gx = tip_gx_, gy = tip_gy_;
-    int chain_len = rand_int(3, 6);
+    int chain_len = util::rand_int(3, 6);
 
     occ_[gy * grid_w_ + gx] |= bit(d);
     cell_color_[gy * grid_w_ + gx] = current_color_;
@@ -247,7 +243,7 @@ void PipeEffect::grow() {
 
         // No active undraw pipe — start one at a random non-erased cell
         if (undraw_segments_.empty()) {
-            int start = rand_int(0, total - 1);
+            int start = util::rand_int(0, total - 1);
             int ci = -1;
             for (int i = 0; i < total; ++i) {
                 int idx = (start + i) % total;
@@ -381,18 +377,18 @@ void PipeEffect::grow() {
     }
 
     if (n > 0) {
-        tip_dir_ = candidates[rand_int(0, n - 1)];
+        tip_dir_ = candidates[util::rand_int(0, n - 1)];
         grow();
         return;
     }
 
     for (int attempt = 0; attempt < 100; ++attempt) {
-        int gx = rand_int(1, std::max(1, grid_w_ - 2));
-        int gy = rand_int(1, std::max(1, grid_h_ - 2));
-        Dir d = static_cast<Dir>(rand_int(0, 3));
+        int gx = util::rand_int(1, std::max(1, grid_w_ - 2));
+        int gy = util::rand_int(1, std::max(1, grid_h_ - 2));
+        Dir d = static_cast<Dir>(util::rand_int(0, 3));
         if (!occupied(gx, gy, d) && !occupied(gx, gy, opposite(d)) &&
             occ_[gy * grid_w_ + gx] == 0) {
-            current_color_ = PALETTE[rand_int(0, 7)];
+            current_color_ = PALETTE[util::rand_int(0, 7)];
             int idx = gy * grid_w_ + gx;
             occ_[idx] |= static_cast<uint8_t>(bit(d));
             cell_color_[idx] = current_color_;
@@ -420,7 +416,7 @@ void PipeEffect::update(float dt) {
         idle_timer_ -= dt;
         if (idle_timer_ <= 0.0f) {
             phase_ = DRAW;
-            current_color_ = PALETTE[rand_int(0, 7)];
+            current_color_ = PALETTE[util::rand_int(0, 7)];
             seed_chain();
             dirty_ = true;
         }

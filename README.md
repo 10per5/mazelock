@@ -88,9 +88,15 @@ input goes through the password/lock flow on every display.
 - **pipe** (snake): arrow keys or WASD steer the growing pipe tip; steering
   into a wall or the pipe network crashes it and restarts from another free
   spot.
-- **fish**: right-click drops food that nearby fish swim over to eat;
-  left-click selects a fish (or `Tab` cycles selection); arrow keys or WASD
-  swim the selected fish.
+- **fish**: a quiet reef that wakes up when touched. Feed fish, watch them
+  grow and drop collectible coins, pet/play/rest them, and read their little
+  thought bubbles. A tool dock appears while the tank is awake: context (pie
+  menu), pet, move, and feed; right-click always drops food. Keys `1`-`4`
+  switch tools, `Tab` cycles selection, and arrow keys or WASD swim the
+  selected fish. With the feed tool active, a treat strip offers growth
+  pellets, loveberries (bonded adults breed and hatch a baby), and evo snacks
+  (fully grown fish gain a visible mutation). Fish build bonds by swimming
+  together.
 - **flower**: left-click cuts down a flower (or prunes a vine strand, which
   then regrows), bursting petals/leaves and letting fresh shoots surge up in
   its place; arrow keys or WASD wake a little bug and hop it from bloom to
@@ -111,8 +117,10 @@ Hyprland, i3, xmonad, and other window managers / compositors.
 | Escape                    | Toggle lock screen                 |
 | F11 / Arrow Keys          | Toggle auto-walk (right-hand rule) |
 | F12 (`--debug` mode only) | Quit                               |
-| Mouse right-click (fish)  | Feed the fish                      |
-| Mouse left-click (fish)   | Select / deselect a fish           |
+| Mouse right-click (fish)  | Drop food                          |
+| Mouse left-click (fish)   | Use the active fish tool           |
+| `1`-`4` (fish)            | Context / pet / move / feed tool   |
+| Tab (fish)                | Cycle selected fish                |
 | Arrow keys / WASD (fish)  | Swim the selected fish             |
 | Mouse left-click (flower) | Cut a flower / prune a vine strand |
 | Arrow keys / WASD (pipe)  | Steer the pipe snake               |
