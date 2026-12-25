@@ -1,7 +1,7 @@
 #include "effect_manager.hpp"
 #include "cfg/constants.hpp"
 #include "effect.hpp"
-#include "fish_aquarium.hpp"
+#include "fish/aquarium.hpp"
 #include "flower_magnifier.hpp"
 #include "pipe_effect.hpp"
 #include "graphics/framebuffer.hpp"
@@ -42,7 +42,7 @@ Effect* EffectManager::get_or_create(std::string_view name,
     if (name == EFFECT_PIPE)
         effect = std::make_unique<PipeEffect>();
     else if (name == EFFECT_FISH)
-        effect = std::make_unique<FishAquariumEffect>();
+        effect = std::make_unique<fish::AquariumEffect>();
     else if (name == EFFECT_FLOWER)
         effect = std::make_unique<FlowerMagnifierEffect>(texman);
     else
